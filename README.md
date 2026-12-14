@@ -68,3 +68,29 @@ Backend tests (from `backend/` with `.venv` activated):
 ```bash
 pytest -q
 ```
+
+## Database
+
+Travio uses PostgreSQL hosted on Supabase with async SQLAlchemy 2 (`asyncpg`) and Alembic migrations. Without a `.env` file, the backend falls back to a local SQLite URL (`sqlite+aiosqlite:///./travio_dev.db`) so the app can still start, and tests run against an in-memory SQLite database.
+
+### Connecting Supabase
+
+1. Open your Supabase project and go to **Project → Connect**.
+2. Copy the **Session pooler** connection string (**port 5432**). Do **not** use the Transaction pooler (port 6543), because it does not support `asyncpg` prepared statements.
+3. Copy `backend/.env.example` to `backend/.env` and set `DATABASE_URL` (you may replace `postgresql://` with `postgresql+asyncpg://`, though `Settings` normalizes `postgres://` and `postgresql://` automatically).
+4. Apply migrations and verify connectivity from `backend/` (with `.venv` activated):
+
+```bash
+alembic upgrade head
+alembic current
+```
+
+Then start the API (`fastapi dev app/main.py`) and check http://localhost:8000/api/v1/health/db.
+
+### Creating a New Migration
+
+1. Add or update the SQLAlchemy model in `backend/app/models/` using portable column types (`Uuid`, `String`, `Text`, `DateTime(timezone=True)`, `JSON`).
+2. Import the model in `backend/app/models/__init__.py` so Alembic detects it on `Base.metadata`.
+3. Generate the migration: `alembic revision --autogenerate -m "<short description>"`.
+4. Open and read the generated file in `backend/alembic/versions/` to verify every operation (and add PostgreSQL RLS if creating a new table).
+5. Apply it: `alembic upgrade head`.
