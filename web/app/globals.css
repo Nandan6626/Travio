@@ -1,0 +1,128 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #FAFAF7;
+  --surface: #FFFFFF;
+  --text: #1B1F4A;
+  --text-muted: #525775;
+  --border: #DCDDD4;
+  --primary: #1B1F4A;
+  --primary-text: #FAFAF7;
+  --accent: #F4A300;
+  --success: #0E9F9A;
+  --danger: #E5484D;
+  --logo-color: #1B1F4A;
+  --success-text: #097672;
+  --danger-text: #C42B30;
+  --accent-text: #8F5B00;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0F1230;
+    --surface: #181C42;
+    --text: #F7F7F2;
+    --text-muted: #B8BCD9;
+    --border: #2D3368;
+    --primary: #5561D6;
+    --primary-text: #FFFFFF;
+    --accent: #F4A300;
+    --success: #24C4BE;
+    --danger: #FF6B6F;
+    --logo-color: #FFFFFF;
+    --success-text: #5FE0DB;
+    --danger-text: #FF8E91;
+    --accent-text: #FFD166;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #0F1230;
+  --surface: #181C42;
+  --text: #F7F7F2;
+  --text-muted: #B8BCD9;
+  --border: #2D3368;
+  --primary: #5561D6;
+  --primary-text: #FFFFFF;
+  --accent: #F4A300;
+  --success: #24C4BE;
+  --danger: #FF6B6F;
+  --logo-color: #FFFFFF;
+  --success-text: #5FE0DB;
+  --danger-text: #FF8E91;
+  --accent-text: #FFD166;
+}
+
+:root[data-theme="light"] {
+  --bg: #FAFAF7;
+  --surface: #FFFFFF;
+  --text: #1B1F4A;
+  --text-muted: #525775;
+  --border: #DCDDD4;
+  --primary: #1B1F4A;
+  --primary-text: #FAFAF7;
+  --accent: #F4A300;
+  --success: #0E9F9A;
+  --danger: #E5484D;
+  --logo-color: #1B1F4A;
+  --success-text: #097672;
+  --danger-text: #C42B30;
+  --accent-text: #8F5B00;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-text: var(--text);
+  --color-text-muted: var(--text-muted);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-text: var(--primary-text);
+  --color-accent: var(--accent);
+  --color-success: var(--success);
+  --color-danger: var(--danger);
+  --color-indigo: #1B1F4A;
+  --color-saffron: #F4A300;
+  --color-teal: #0E9F9A;
+  --color-paper: #FAFAF7;
+  --color-night: #0F1230;
+  --font-heading: var(--font-heading);
+  --font-body: var(--font-body);
+  --radius-card: 12px;
+  --radius-pill: 999px;
+}
+
+@layer base {
+  html {
+    font-size: 16px;
+  }
+
+  body {
+    @apply bg-bg text-text font-body text-base leading-relaxed antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    @apply font-heading;
+  }
+}
+
+:focus-visible {
+  outline: 2px solid #F4A300;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,32 @@
+import { Inter, Plus_Jakarta_Sans } from "next/font/google";
+import "./globals.css";
+
+const plusJakartaSans = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["500", "700", "800"],
+  variable: "--font-heading",
+});
+
+const inter = Inter({
+  subsets: ["latin"],
+  variable: "--font-body",
+});
+
+export const metadata = {
+  title: {
+    template: "%s · Travio",
+    default: "Travio — AI travel planner",
+  },
+  description: "Plan trips by chatting with Travio's AI travel agents.",
+};
+
+export default function RootLayout({ children }) {
+  return (
+    <html
+      lang="en"
+      className={`${plusJakartaSans.variable} ${inter.variable}`}
+    >
+      <body className="min-h-screen overflow-x-hidden">{children}</body>
+    </html>
+  );
+}
