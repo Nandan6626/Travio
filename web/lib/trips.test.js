@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { ART_TYPES } from "@/lib/landing";
 import {
+  buildTripsUrl,
   canEdit,
   conflictText,
+  coverArtFor,
   formatRole,
+  parseTripsParams,
+  peopleLabel,
+  statusLabel,
   tripSummaryLine,
   tripToSnapshot,
 } from "@/lib/trips";
@@ -85,5 +91,47 @@ describe("formatRole, canEdit, tripSummaryLine", () => {
         travelers: 4,
       })
     ).toBe("Goa · Dates not set · 3 days · 4 travellers");
+  });
+});
+
+describe("parseTripsParams & buildTripsUrl", () => {
+  it("normalizes search params and builds clean round-trip URLs", () => {
+    expect(parseTripsParams(new URLSearchParams("tab=past&q=%20goa%20"))).toEqual({
+      tab: "past",
+      q: "goa",
+    });
+    expect(parseTripsParams(new URLSearchParams("tab=bogus"))).toEqual({
+      tab: "upcoming",
+      q: "",
+    });
+
+    const url = buildTripsUrl({ tab: "undated", q: "mysuru" });
+    expect(url).toBe("/trips?tab=undated&q=mysuru");
+    const parsed = parseTripsParams(new URLSearchParams(url.split("?")[1]));
+    expect(parsed).toEqual({ tab: "undated", q: "mysuru" });
+
+    expect(buildTripsUrl({ tab: "upcoming", q: "" })).toBe("/trips");
+  });
+});
+
+describe("statusLabel, peopleLabel, coverArtFor", () => {
+  it("formats trip status pills and people labels", () => {
+    expect(statusLabel({ status: "upcoming", days_until: 0 })).toBe("Today");
+    expect(statusLabel({ status: "upcoming", days_until: 1 })).toBe("Tomorrow");
+    expect(statusLabel({ status: "upcoming", days_until: 5 })).toBe("In 5 days");
+    expect(statusLabel({ status: "ongoing", days_until: null })).toBe("Ongoing");
+    expect(statusLabel({ status: "past", days_until: null })).toBe("Ended");
+    expect(statusLabel({ status: "undated", days_until: null })).toBe("No dates");
+
+    expect(peopleLabel(1)).toBe("Just you");
+    expect(peopleLabel(3)).toBe("3 people");
+  });
+
+  it("picks deterministic valid cover art per destination", () => {
+    const goa1 = coverArtFor("Goa");
+    const goa2 = coverArtFor("  goa ");
+    expect(goa1).toBe(goa2);
+    expect(ART_TYPES).toContain(goa1);
+    expect(ART_TYPES).toContain(coverArtFor(null));
   });
 });

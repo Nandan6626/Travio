@@ -1,7 +1,8 @@
-from datetime import datetime
 from typing import Any
 import uuid
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.schemas.common import UtcDatetime
 
 
 class PlanGenerateIn(BaseModel):
@@ -30,6 +31,22 @@ class PlanMessageIn(BaseModel):
         return value
 
 
+class PlanSessionRenameIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=1, max_length=120)
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def clean_title(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            cleaned = value.strip()
+            if any(ord(ch) < 32 or ord(ch) == 127 for ch in cleaned):
+                raise ValueError("Title cannot contain control characters")
+            return cleaned
+        return value
+
+
 class PlanAcceptedOut(BaseModel):
     session_id: uuid.UUID
     status: str
@@ -43,17 +60,21 @@ class PlanMessageOut(BaseModel):
     role: str
     kind: str
     content: str
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 class PlanSessionSummaryOut(BaseModel):
     id: uuid.UUID
     title: str
     status: str
-    created_at: datetime
-    updated_at: datetime
+    created_at: UtcDatetime
+    updated_at: UtcDatetime
     has_plan: bool
+    destination_name: str | None = None
+    num_days: int | None = None
     applied_trip_id: uuid.UUID | None = None
+    applied_trip_title: str | None = None
+    current_version: int = 0
 
 
 class PlanSessionListOut(BaseModel):
@@ -69,7 +90,7 @@ class PlanVersionSummaryOut(BaseModel):
     source: str
     instruction: str | None
     summary: str | None
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 class PlanVersionDetailOut(BaseModel):
@@ -85,8 +106,8 @@ class PlanSessionDetailOut(BaseModel):
     progress: int
     error_code: str | None
     error_message: str | None
-    created_at: datetime
-    updated_at: datetime
+    created_at: UtcDatetime
+    updated_at: UtcDatetime
     messages: list[PlanMessageOut]
     snapshot: dict[str, Any] | None
     snapshot_version: int
@@ -96,4 +117,4 @@ class PlanSessionDetailOut(BaseModel):
     poll_after_ms: int | None
     applied_trip_id: uuid.UUID | None = None
     applied_snapshot_version: int | None = None
-    applied_at: datetime | None = None
+    applied_at: UtcDatetime | None = None

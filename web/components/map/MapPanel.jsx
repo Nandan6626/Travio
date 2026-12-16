@@ -66,6 +66,8 @@ export default function MapPanel({
   highlightedStopId = null,
   onStopClick,
   onStopHover,
+  onMapClick,
+  customMarker = null,
   height = 480,
   className,
   ariaLabel = "Trip map",
@@ -242,6 +244,12 @@ export default function MapPanel({
         mapStyle={mapStyle}
         initialViewState={initialViewState}
         attributionControl={false}
+        cursor={onMapClick ? "crosshair" : undefined}
+        onClick={(event) => {
+          if (onMapClick && event?.lngLat) {
+            onMapClick({ lat: event.lngLat.lat, lon: event.lngLat.lng });
+          }
+        }}
         onLoad={() => {
           mapLoadedRef.current = true;
         }}
@@ -321,6 +329,23 @@ export default function MapPanel({
             </Marker>
           );
         })}
+        {customMarker &&
+          typeof customMarker.lat === "number" &&
+          typeof customMarker.lon === "number" && (
+            <Marker
+              longitude={customMarker.lon}
+              latitude={customMarker.lat}
+              anchor="bottom"
+              style={{ zIndex: 30 }}
+            >
+              <div
+                aria-label={customMarker.label || "Picked location"}
+                className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-accent font-heading text-xs font-bold text-text shadow-md"
+              >
+                +
+              </div>
+            </Marker>
+          )}
       </Map>
       {children}
     </div>

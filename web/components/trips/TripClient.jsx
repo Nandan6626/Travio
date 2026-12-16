@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import useSWR from "swr";
 import PlaceDrawer from "@/components/explore/PlaceDrawer";
 import ErrorState from "@/components/feedback/ErrorState";
@@ -10,20 +11,55 @@ import ItineraryPanel from "@/components/itinerary/ItineraryPanel";
 import PlanMapPane from "@/components/plan/PlanMapPane";
 import usePlanLinking from "@/components/plan/usePlanLinking";
 import DeleteTripDialog from "@/components/trips/DeleteTripDialog";
+import EditablePlan from "@/components/trips/EditablePlan";
+import StaleBanner from "@/components/trips/StaleBanner";
+import TripDetailTabs, {
+  TRIP_DETAIL_TABS,
+} from "@/components/trips/TripDetailTabs";
+import TripDetailsForm from "@/components/trips/TripDetailsForm";
 import Badge from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
 import Spinner from "@/components/ui/Spinner";
 import { toFriendlyMessage } from "@/lib/api/errors";
 import { cn } from "@/lib/cn";
-import { formatRole, tripSummaryLine, tripToSnapshot } from "@/lib/trips";
+import {
+  canEdit,
+  formatRole,
+  tripSummaryLine,
+  tripToSnapshot,
+} from "@/lib/trips";
 
-const TABS = [
-  { id: "plan", label: "Plan" },
-  { id: "map", label: "Map" },
-];
+const VALID_TABS = new Set(TRIP_DETAIL_TABS.map((t) => t.id));
 
 export default function TripClient({ tripId }) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const rawTab = (searchParams.get("tab") || "plan").toLowerCase();
+  const activeTab = VALID_TABS.has(rawTab) ? rawTab : "plan";
+
   const { data, error, isLoading, mutate } = useSWR(`/trips/${tripId}`);
+
+  const dayStopSignature = useMemo(() => {
+    const days = Array.isArray(data?.days) ? data.days : [];
+    const totalStops = days.reduce(
+      (sum, d) => sum + (Array.isArray(d?.items) ? d.items.length : 0),
+      0
+    );
+    return `${days.length}:${totalStops}`;
+  }, [data]);
+
+  const [fitVersion, setFitVersion] = useState(1);
+  const lastSigRef = useRef("");
+  useEffect(() => {
+    if (!dayStopSignature) return;
+    if (lastSigRef.current && lastSigRef.current !== dayStopSignature) {
+      const t = setTimeout(() => setFitVersion((v) => v + 1), 0);
+      lastSigRef.current = dayStopSignature;
+      return () => clearTimeout(t);
+    }
+    lastSigRef.current = dayStopSignature;
+  }, [dayStopSignature]);
+
   const {
     selectedDay,
     highlightedStopId,
@@ -33,13 +69,16 @@ export default function TripClient({ tripId }) {
     handleHighlightStop,
     handleOpenStop,
     handleCloseDrawer,
-  } = usePlanLinking(0);
+  } = usePlanLinking(fitVersion);
 
-  const [mobileTab, setMobileTab] = useState("plan");
+  const [saving, setSaving] = useState(false);
+  const [hasSavedOnce, setHasSavedOnce] = useState(false);
+  const [staleError, setStaleError] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const menuRef = useRef(null);
   const menuButtonRef = useRef(null);
+  const detailsDeleteBtnRef = useRef(null);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -64,14 +103,33 @@ export default function TripClient({ tripId }) {
 
   const snapshot = useMemo(() => tripToSnapshot(data), [data]);
 
+  const selectTab = useCallback(
+    (tabId) => {
+      const nextTab = VALID_TABS.has(tabId) ? tabId : "plan";
+      const url =
+        nextTab === "plan" ? `/trips/${tripId}` : `/trips/${tripId}?tab=${nextTab}`;
+      router.replace(url, { scroll: false });
+    },
+    [router, tripId]
+  );
+
   const handleMapStopClick = useCallback(
     (stop) => {
       if (!stop?.id) return;
       handleHighlightStop(stop.id);
-      setMobileTab("plan");
+      if (activeTab === "map") {
+        selectTab("plan");
+      }
     },
-    [handleHighlightStop]
+    [activeTab, handleHighlightStop, selectTab]
   );
+
+  const handleSavingChange = useCallback((nextSaving) => {
+    setSaving(nextSaving);
+    if (!nextSaving) {
+      setHasSavedOnce(true);
+    }
+  }, []);
 
   if (isLoading && !data) {
     return (
@@ -110,18 +168,9 @@ export default function TripClient({ tripId }) {
     return null;
   }
 
+  const editable = canEdit(data.my_role);
   const isOwner = data.my_role === "OWNER";
   const summaryLine = tripSummaryLine(data);
-
-  function handleTabKeyDown(event, index) {
-    if (event.key === "ArrowRight") {
-      event.preventDefault();
-      setMobileTab(TABS[(index + 1) % TABS.length].id);
-    } else if (event.key === "ArrowLeft") {
-      event.preventDefault();
-      setMobileTab(TABS[(index - 1 + TABS.length) % TABS.length].id);
-    }
-  }
 
   return (
     <div
@@ -140,6 +189,21 @@ export default function TripClient({ tripId }) {
             </h1>
             {data.my_role && (
               <Badge tone="neutral">{formatRole(data.my_role)}</Badge>
+            )}
+            {editable && saving && (
+              <span className="text-xs font-medium text-text-muted">
+                Saving…
+              </span>
+            )}
+            {editable && !saving && hasSavedOnce && (
+              <span className="text-xs font-medium text-[var(--success-text)]">
+                All changes saved
+              </span>
+            )}
+            {!editable && (
+              <span className="text-xs text-text-muted">
+                You can view this trip
+              </span>
             )}
           </div>
           {summaryLine && (
@@ -203,87 +267,102 @@ export default function TripClient({ tripId }) {
         </div>
       </header>
 
-      {/* Mobile tabs (< lg) */}
-      <div
-        data-print="hide"
-        role="tablist"
-        aria-label="Trip views"
-        className="grid grid-cols-2 border-b border-border bg-surface lg:hidden"
-      >
-        {TABS.map((tab, index) => {
-          const selected = mobileTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={selected}
-              onClick={() => setMobileTab(tab.id)}
-              onKeyDown={(e) => handleTabKeyDown(e, index)}
-              className={cn(
-                "flex min-h-[44px] cursor-pointer items-center justify-center font-heading text-sm font-semibold transition-colors",
-                selected
-                  ? "border-b-2 border-accent text-text"
-                  : "text-text-muted hover:text-text"
-              )}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
+      <TripDetailTabs activeTab={activeTab} onSelectTab={selectTab} />
 
-      {/* Body: 2 columns on lg (Itinerary | Map 45%), tabs on smaller screens */}
-      <div
-        data-print="plan"
-        className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_45%]"
-      >
-        <section
+      {activeTab === "details" ? (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {staleError && (
+            <div className="mx-auto max-w-xl px-4 pt-4 md:px-6">
+              <StaleBanner
+                onReload={() => {
+                  setStaleError(false);
+                  mutate();
+                }}
+                onDismiss={() => setStaleError(false)}
+              />
+            </div>
+          )}
+          <TripDetailsForm
+            trip={data}
+            onUpdated={async (fresh) => {
+              setHasSavedOnce(true);
+              await mutate(fresh, { revalidate: false });
+            }}
+            onStale={() => setStaleError(true)}
+            onRequestDelete={() => setDeleteOpen(true)}
+            deleteButtonRef={detailsDeleteBtnRef}
+          />
+        </div>
+      ) : (
+        <div
           data-print="plan"
-          aria-label="Trip itinerary"
           className={cn(
-            "min-h-0 lg:block",
-            mobileTab === "plan" ? "block" : "hidden"
+            "grid min-h-0 flex-1 grid-cols-1",
+            activeTab === "plan" && "lg:grid-cols-[minmax(0,1fr)_45%]"
           )}
         >
-          <ItineraryPanel
-            status="READY"
-            snapshot={snapshot}
-            snapshotVersion={1}
-            selectedDay={selectedDay}
-            onSelectDay={handleSelectDay}
-            highlightedStopId={highlightedStopId}
-            onHighlightStop={handleHighlightStop}
-            onOpenStop={handleOpenStop}
-          />
-        </section>
+          {activeTab === "plan" && (
+            <section data-print="plan" aria-label="Trip itinerary" className="min-h-0">
+              {editable ? (
+                <EditablePlan
+                  trip={data}
+                  mutateTrip={mutate}
+                  selectedDay={selectedDay}
+                  onSelectDay={handleSelectDay}
+                  highlightedStopId={highlightedStopId}
+                  onHighlightStop={handleHighlightStop}
+                  onOpenStopDetails={handleOpenStop}
+                  onSavingChange={handleSavingChange}
+                  staleError={staleError}
+                  onStale={() => setStaleError(true)}
+                  onClearStale={() => setStaleError(false)}
+                />
+              ) : (
+                <ItineraryPanel
+                  status="READY"
+                  snapshot={snapshot}
+                  snapshotVersion={fitVersion}
+                  selectedDay={selectedDay}
+                  onSelectDay={handleSelectDay}
+                  highlightedStopId={highlightedStopId}
+                  onHighlightStop={handleHighlightStop}
+                  onOpenStop={handleOpenStop}
+                />
+              )}
+            </section>
+          )}
 
-        <section
-          data-print="hide"
-          aria-label="Trip map"
-          className={cn(
-            "min-h-0 border-l border-border lg:block",
-            mobileTab === "map" ? "block h-[calc(100dvh-168px)] lg:h-auto" : "hidden"
-          )}
-        >
-          <PlanMapPane
-            snapshot={snapshot}
-            snapshotVersion={1}
-            selectedDay={selectedDay}
-            onSelectDay={handleSelectDay}
-            fitBump={fitBump}
-            highlightedStopId={highlightedStopId}
-            onStopClick={handleMapStopClick}
-            onStopHover={handleHighlightStop}
-          />
-        </section>
-      </div>
+          <section
+            data-print="hide"
+            aria-label="Trip map"
+            className={cn(
+              "min-h-0 border-l border-border",
+              activeTab === "map"
+                ? "block h-[calc(100dvh-212px)] md:h-auto"
+                : "hidden lg:block"
+            )}
+          >
+            <PlanMapPane
+              snapshot={snapshot}
+              snapshotVersion={fitVersion}
+              selectedDay={selectedDay}
+              onSelectDay={handleSelectDay}
+              fitBump={fitBump}
+              highlightedStopId={highlightedStopId}
+              onStopClick={handleMapStopClick}
+              onStopHover={handleHighlightStop}
+            />
+          </section>
+        </div>
+      )}
 
       <DeleteTripDialog
         open={deleteOpen}
         tripId={tripId}
         onClose={() => setDeleteOpen(false)}
-        returnFocusRef={menuButtonRef}
+        returnFocusRef={
+          activeTab === "details" ? detailsDeleteBtnRef : menuButtonRef
+        }
       />
 
       <PlaceDrawer place={openStop} onClose={handleCloseDrawer} />

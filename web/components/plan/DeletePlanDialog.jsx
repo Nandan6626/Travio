@@ -11,6 +11,8 @@ import { planErrorMessage } from "@/lib/plan";
 export default function DeletePlanDialog({
   open,
   sessionId,
+  redirectTo = "/plan",
+  onDeleted,
   onClose,
   returnFocusRef,
 }) {
@@ -47,8 +49,17 @@ export default function DeletePlanDialog({
     try {
       await deletePlan(sessionId);
       showToast({ type: "success", message: "Plan deleted" });
-      await mutate("/plan/sessions?limit=5");
-      router.replace("/plan");
+      await Promise.all([
+        mutate((key) => typeof key === "string" && key.startsWith("/plan/sessions")),
+        mutate((key) => typeof key === "string" && key.startsWith("/trips")),
+      ]);
+      onDeleted?.();
+      if (redirectTo) {
+        router.replace(redirectTo);
+      } else {
+        setDeleting(false);
+        onClose?.();
+      }
     } catch (err) {
       showToast({ type: "error", message: planErrorMessage(err) });
       setDeleting(false);

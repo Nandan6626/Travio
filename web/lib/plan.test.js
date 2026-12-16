@@ -4,6 +4,7 @@ import {
   canEditPlan,
   canUndo,
   originalPrompt,
+  planCardSubtitle,
   planErrorMessage,
   pollInterval,
   shouldPoll,
@@ -24,6 +25,7 @@ import {
   generatePlan,
   getVersion,
   listVersions,
+  renamePlan,
   undoPlan,
 } from "@/lib/api/plan";
 
@@ -249,6 +251,24 @@ describe("plan API wrappers", () => {
 
     await getVersion("abc-123", 2);
     expect(apiFetchMock).toHaveBeenCalledWith("/plan/sessions/abc-123/versions/2");
+
+    await renamePlan("abc-123", "Goa Weekend");
+    expect(apiFetchMock).toHaveBeenCalledWith("/plan/sessions/abc-123", {
+      method: "PATCH",
+      body: { title: "Goa Weekend" },
+    });
+  });
+});
+
+describe("planCardSubtitle", () => {
+  it("formats status and destination/days across states", () => {
+    expect(
+      planCardSubtitle({ status: "READY", destination_name: "Goa", num_days: 3 })
+    ).toBe("Goa · 3 days");
+    expect(planCardSubtitle({ status: "PENDING" })).toBe("Planning…");
+    expect(planCardSubtitle({ status: "RUNNING" })).toBe("Planning…");
+    expect(planCardSubtitle({ status: "NEEDS_INPUT" })).toBe("Needs your answer");
+    expect(planCardSubtitle({ status: "FAILED" })).toBe("Couldn't finish");
   });
 });
 

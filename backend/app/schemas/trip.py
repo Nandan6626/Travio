@@ -1,7 +1,9 @@
-from datetime import date as DateValue, datetime
+from datetime import date as DateValue
 from typing import Any, Literal
 import uuid
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.schemas.common import UtcDatetime
 
 
 def _strip_str(value: Any) -> Any:
@@ -33,6 +35,7 @@ class TripCreateIn(BaseModel):
 class TripUpdateIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    base_updated_at: UtcDatetime | None = None
     title: str | None = Field(default=None, min_length=1, max_length=120)
     start_date: DateValue | None = None
     travelers: int | None = Field(default=None, ge=1, le=20)
@@ -74,6 +77,12 @@ class TripDayOut(BaseModel):
     items: list[TripItemOut]
 
 
+class TripTabCountsOut(BaseModel):
+    upcoming: int
+    past: int
+    undated: int
+
+
 class TripSummaryOut(BaseModel):
     id: uuid.UUID
     title: str
@@ -85,7 +94,10 @@ class TripSummaryOut(BaseModel):
     my_role: str
     day_count: int
     stop_count: int
-    updated_at: datetime
+    member_count: int = 1
+    status: Literal["upcoming", "ongoing", "past", "undated"] = "undated"
+    days_until: int | None = None
+    updated_at: UtcDatetime
 
 
 class TripListOut(BaseModel):
@@ -93,6 +105,7 @@ class TripListOut(BaseModel):
     limit: int
     offset: int
     has_more: bool
+    counts: TripTabCountsOut
 
 
 class TripDetailOut(TripSummaryOut):
@@ -101,6 +114,7 @@ class TripDetailOut(TripSummaryOut):
     destination_lat: float | None
     destination_lon: float | None
     source_session_id: uuid.UUID | None
+    created_at: UtcDatetime
     days: list[TripDayOut]
 
 

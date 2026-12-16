@@ -1,5 +1,7 @@
+from datetime import date, datetime, timedelta, timezone
 import logging
 import uuid
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 import httpx
@@ -18,6 +20,7 @@ from app.db.session import SessionLocal, get_db
 from app.models.profile import Profile
 from app.services.cache import TTLCache
 from app.services.geoapify import GeoapifyClient
+from app.services.osrm import OsrmClient
 from app.services.planning.factory import get_planner
 from app.services.planning.runner import PlanRunner
 from app.services.rate_limit import SlidingWindowLimiter
@@ -166,9 +169,37 @@ def get_geoapify_client(request: Request) -> GeoapifyClient:
     )
 
 
+def get_osrm_client(request: Request) -> OsrmClient:
+    """Build an OsrmClient backed by the shared outbound httpx.AsyncClient."""
+    settings = get_settings()
+    http_client = getattr(request.app.state, "outbound_http_client", None)
+    if http_client is None:
+        http_client = httpx.AsyncClient(
+            timeout=8.0,
+            headers={"User-Agent": settings.outbound_user_agent},
+        )
+        request.app.state.outbound_http_client = http_client
+
+    return OsrmClient(
+        http_client=http_client,
+        settings=settings,
+        cache=_osrm_cache,
+    )
+
+
 def get_plan_generate_limiter() -> SlidingWindowLimiter:
     """Return the shared per-user rate limiter for plan generation."""
     return _plan_generate_limiter
+
+
+def get_today_date() -> date:
+    """Return today's calendar date in settings.app_timezone."""
+    tz_name = get_settings().app_timezone
+    try:
+        tz = ZoneInfo(tz_name)
+    except ZoneInfoNotFoundError:
+        tz = timezone(timedelta(hours=5, minutes=30)) if tz_name == "Asia/Kolkata" else timezone.utc
+    return datetime.now(tz).date()
 
 
 def get_plan_runner(request: Request) -> PlanRunner:

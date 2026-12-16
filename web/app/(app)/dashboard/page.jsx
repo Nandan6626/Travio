@@ -2,6 +2,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
+import ContinuePlanningCard from "@/components/dashboard/ContinuePlanningCard";
+import UpNextCard from "@/components/dashboard/UpNextCard";
 import ErrorState from "@/components/feedback/ErrorState";
 import { Icon } from "@/components/icons/Icons";
 import Badge from "@/components/ui/Badge";
@@ -96,6 +98,28 @@ export default function DashboardPage() {
         }
       >
         <DashboardGreeting />
+      </Suspense>
+
+      <Suspense
+        fallback={
+          <div
+            aria-busy="true"
+            className="h-44 rounded-card border border-border bg-surface motion-safe:animate-pulse"
+          />
+        }
+      >
+        <UpNextCard />
+      </Suspense>
+
+      <Suspense
+        fallback={
+          <div
+            aria-busy="true"
+            className="h-24 rounded-card border border-border bg-surface motion-safe:animate-pulse"
+          />
+        }
+      >
+        <ContinuePlanningCard />
       </Suspense>
 
       <section aria-label="Quick actions" className="grid grid-cols-1 gap-4 sm:grid-cols-2">

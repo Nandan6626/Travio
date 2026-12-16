@@ -19,6 +19,7 @@ from app.schemas.planning import (
     PlanMessageOut,
     PlanSessionDetailOut,
     PlanSessionListOut,
+    PlanSessionRenameIn,
     PlanSessionSummaryOut,
     PlanVersionDetailOut,
     PlanVersionSummaryOut,
@@ -33,6 +34,7 @@ from app.services.planning.repository import (
     delete_owned_session,
     get_owned_session,
     list_sessions,
+    rename_session,
 )
 from app.services.planning.runner import PlanRunner
 from app.services.planning.versions import (
@@ -110,6 +112,28 @@ async def generate_plan(
     )
 
 
+def _to_session_summary(row, applied_trip_title: str | None) -> PlanSessionSummaryOut:
+    snap = row.snapshot if isinstance(row.snapshot, dict) else None
+    dest = snap.get("destination") if snap else None
+    dest_name = dest.get("name") if isinstance(dest, dict) else None
+    num_days = snap.get("num_days") if snap else None
+    if num_days is None and snap and isinstance(snap.get("days"), list):
+        num_days = len(snap["days"])
+    return PlanSessionSummaryOut(
+        id=row.id,
+        title=row.title,
+        status=row.status,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+        has_plan=snap is not None,
+        destination_name=dest_name if isinstance(dest_name, str) else None,
+        num_days=int(num_days) if isinstance(num_days, int) else None,
+        applied_trip_id=row.applied_trip_id,
+        applied_trip_title=applied_trip_title,
+        current_version=row.snapshot_version,
+    )
+
+
 @router.get("/sessions", response_model=PlanSessionListOut)
 async def get_plan_sessions(
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
@@ -121,21 +145,31 @@ async def get_plan_sessions(
     rows, has_more = await list_sessions(db, profile.id, limit, offset)
     return PlanSessionListOut(
         sessions=[
-            PlanSessionSummaryOut(
-                id=row.id,
-                title=row.title,
-                status=row.status,
-                created_at=row.created_at,
-                updated_at=row.updated_at,
-                has_plan=row.snapshot is not None,
-                applied_trip_id=row.applied_trip_id,
-            )
-            for row in rows
+            _to_session_summary(row, applied_trip_title)
+            for row, applied_trip_title in rows
         ],
         limit=limit,
         offset=offset,
         has_more=has_more,
     )
+
+
+@router.patch("/sessions/{session_id}", response_model=PlanSessionSummaryOut)
+async def rename_plan_session(
+    body: PlanSessionRenameIn,
+    session_id: Annotated[uuid.UUID, Path()],
+    profile: Profile = Depends(get_current_profile),
+    db: AsyncSession = Depends(get_db),
+) -> PlanSessionSummaryOut:
+    """Rename an owned planning session in any status."""
+    session = await get_owned_session(db, session_id, profile.id)
+    if session is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Plan not found",
+        )
+    updated, applied_title = await rename_session(db, session, body.title)
+    return _to_session_summary(updated, applied_title)
 
 
 async def _build_session_detail(

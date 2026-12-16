@@ -12,7 +12,12 @@ from app.models.profile import Profile
 from app.services.planning.fake import FakePlanner
 from app.services.planning.repository import create_session
 from app.services.planning.runner import PlanRunner
-from app.services.planning.versions import create_version, list_versions, undo
+from app.services.planning.versions import (
+    create_version,
+    get_current_version_info,
+    list_versions,
+    undo,
+)
 from tests.conftest import TestSessionLocal
 
 
@@ -118,19 +123,62 @@ async def test_create_version_numbering_and_undo_stack(db_session):
     assert session.snapshot == snap2
     assert session.snapshot_version == 4
 
-    # Undo v4 -> v5 == snap1 with parent None
+    # Undo v4 -> v5 == snap1 with parent None, can_undo False
     v5 = await undo(db_session, session)
     assert v5.version == 5
     assert v5.source == "undo"
     assert v5.parent_version is None
     assert session.snapshot == snap1
     assert session.snapshot_version == 5
+    can_undo_v5, _ = await get_current_version_info(db_session, session)
+    assert can_undo_v5 is False
 
     # Undo again -> 409 nothing_to_undo
     with pytest.raises(AppError) as exc_info:
         await undo(db_session, session)
     assert exc_info.value.status_code == 409
     assert exc_info.value.code == "nothing_to_undo"
+
+
+async def test_edit_after_undo_preserves_stack(db_session):
+    user = Profile(id=uuid.uuid4(), email="ver-edit-undo@travio.app")
+    db_session.add(user)
+    await db_session.flush()
+    session = PlanningSession(
+        user_id=user.id,
+        title="Mysuru",
+        status="READY",
+        progress=100,
+        prompt="2 days in Mysuru",
+    )
+    db_session.add(session)
+    await db_session.commit()
+
+    snap1 = _minimal_snapshot("V1", "Mysuru Palace")
+    snap2 = _minimal_snapshot("V2", "Devaraja Market")
+    snap4 = _minimal_snapshot("V4", "Brindavan Gardens")
+
+    await create_version(db_session, session, snap1, "initial")
+    await create_version(db_session, session, snap2, "edit", summary="To V2")
+
+    # undo (v3 = v1's snapshot, parent None)
+    v3 = await undo(db_session, session)
+    assert v3.version == 3
+    assert v3.snapshot == snap1
+    assert v3.parent_version is None
+
+    # edit after undo -> v4 with parent 3
+    v4 = await create_version(db_session, session, snap4, "edit", summary="To V4")
+    assert v4.version == 4
+    assert v4.parent_version == 3
+
+    # undo v4 -> v5 = v3's snapshot (same as v1), parent None, can_undo false
+    v5 = await undo(db_session, session)
+    assert v5.version == 5
+    assert v5.snapshot == snap1
+    assert v5.parent_version is None
+    can_undo_v5, _ = await get_current_version_info(db_session, session)
+    assert can_undo_v5 is False
 
 
 async def test_create_version_enforces_max_versions(db_session):

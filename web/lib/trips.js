@@ -1,4 +1,75 @@
 import { formatTripDates } from "@/lib/itinerary";
+import { ART_TYPES } from "@/lib/landing";
+
+export const TRIP_TABS = [
+  { key: "upcoming", label: "Upcoming" },
+  { key: "past", label: "Past" },
+  { key: "undated", label: "No dates" },
+];
+
+const VALID_TABS = new Set(TRIP_TABS.map((t) => t.key));
+
+export function parseTripsParams(searchParams) {
+  const getParam = (key) => {
+    if (!searchParams) return "";
+    if (typeof searchParams.get === "function") {
+      return searchParams.get(key) || "";
+    }
+    const raw = searchParams[key];
+    return typeof raw === "string" ? raw : "";
+  };
+
+  const rawTab = getParam("tab").trim().toLowerCase();
+  const tab = VALID_TABS.has(rawTab) ? rawTab : "upcoming";
+  const q = getParam("q").trim().slice(0, 80);
+  return { tab, q };
+}
+
+export function buildTripsUrl({ tab = "upcoming", q = "" } = {}) {
+  const params = new URLSearchParams();
+  if (tab && VALID_TABS.has(tab) && tab !== "upcoming") {
+    params.set("tab", tab);
+  }
+  const cleanQ = typeof q === "string" ? q.trim().slice(0, 80) : "";
+  if (cleanQ) {
+    params.set("q", cleanQ);
+  }
+  const qs = params.toString();
+  return qs ? `/trips?${qs}` : "/trips";
+}
+
+export function statusLabel(trip) {
+  if (!trip || trip.status === "undated") return "No dates";
+  if (trip.status === "past") return "Ended";
+  if (trip.days_until === 0) return "Today";
+  if (trip.status === "ongoing") return "Ongoing";
+  if (trip.days_until === 1) return "Tomorrow";
+  if (typeof trip.days_until === "number" && trip.days_until > 1) {
+    return `In ${trip.days_until} days`;
+  }
+  if (trip.status === "upcoming") return "Upcoming";
+  return "";
+}
+
+export function peopleLabel(count) {
+  const n = Number(count);
+  if (!Number.isFinite(n) || n <= 1) return "Just you";
+  return `${Math.floor(n)} people`;
+}
+
+export function coverArtFor(destinationName) {
+  if (typeof destinationName !== "string" || !destinationName.trim()) {
+    return ART_TYPES[0];
+  }
+  const normalized = destinationName.trim().toLowerCase();
+  let hash = 2166136261;
+  for (let i = 0; i < normalized.length; i++) {
+    hash ^= normalized.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const index = (hash >>> 0) % ART_TYPES.length;
+  return ART_TYPES[index];
+}
 
 export function tripToSnapshot(trip) {
   if (!trip || typeof trip !== "object") return null;

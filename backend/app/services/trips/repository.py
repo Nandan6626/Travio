@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.planning import PlanningSession
 from app.models.trip import Trip, TripDay, TripMember
 from app.schemas.trip import TripCreateIn, TripUpdateIn
+from app.services.trips.editing import _touch_trip, check_not_stale
 
 
 async def create_trip(
@@ -43,6 +44,10 @@ async def update_trip(
     data: TripUpdateIn,
 ) -> Trip:
     """Update trip basics and recompute day dates when start_date changes."""
+    prev_updated_at = trip.updated_at
+    if data.base_updated_at is not None:
+        check_not_stale(trip, data.base_updated_at)
+
     fields = data.model_fields_set
     if "title" in fields and data.title is not None:
         trip.title = data.title
@@ -59,7 +64,7 @@ async def update_trip(
             else:
                 day_row.date = None
 
-    trip.updated_at = datetime.now(timezone.utc)
+    _touch_trip(trip, prev_updated_at)
     await db.commit()
     await db.refresh(trip)
     return trip

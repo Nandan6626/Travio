@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     app_name: str = "Travio API"
     environment: str = "development"
     log_level: str = "INFO"
+    app_timezone: str = "Asia/Kolkata"
     cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
 
     database_url: str = DEFAULT_SQLITE_URL

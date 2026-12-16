@@ -1,10 +1,20 @@
 import { apiFetch } from "@/lib/api/client";
 
-export function listTrips({ limit = 20, offset = 0 } = {}) {
+export function listTrips({
+  when = "upcoming",
+  q = "",
+  limit = 20,
+  offset = 0,
+} = {}) {
   const params = new URLSearchParams({
+    when: String(when || "upcoming"),
     limit: String(limit),
     offset: String(offset),
   });
+  const cleanQ = typeof q === "string" ? q.trim() : "";
+  if (cleanQ) {
+    params.set("q", cleanQ);
+  }
   return apiFetch(`/trips?${params.toString()}`);
 }
 

@@ -30,6 +30,24 @@ export function canUndo(session) {
   return Boolean(session && session.status === "READY" && session.can_undo);
 }
 
+export function planCardSubtitle(session) {
+  if (!session || typeof session !== "object") return "";
+  if (session.status === "NEEDS_INPUT") return "Needs your answer";
+  if (session.status === "PENDING" || session.status === "RUNNING") {
+    return "Planning…";
+  }
+  if (session.status === "FAILED") return "Couldn't finish";
+
+  const parts = [];
+  if (typeof session.destination_name === "string" && session.destination_name.trim()) {
+    parts.push(session.destination_name.trim());
+  }
+  if (typeof session.num_days === "number" && session.num_days > 0) {
+    parts.push(`${session.num_days} ${session.num_days === 1 ? "day" : "days"}`);
+  }
+  return parts.join(" · ");
+}
+
 export function stepStates(session) {
   const status = session?.status || "PENDING";
 

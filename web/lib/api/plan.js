@@ -45,3 +45,10 @@ export function listVersions(id) {
 export function getVersion(id, version) {
   return apiFetch(`/plan/sessions/${id}/versions/${version}`);
 }
+
+export function renamePlan(id, title) {
+  return apiFetch(`/plan/sessions/${id}`, {
+    method: "PATCH",
+    body: { title },
+  });
+}

@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.planning import PlanningMessage, PlanningSession
+from app.models.trip import Trip
 
 
 def make_title(prompt: str) -> str:
@@ -61,18 +62,39 @@ async def list_sessions(
     user_id: uuid.UUID,
     limit: int,
     offset: int,
-) -> tuple[list[PlanningSession], bool]:
-    """List sessions owned by user_id newest first, returning (rows, has_more)."""
+) -> tuple[list[tuple[PlanningSession, str | None]], bool]:
+    """List sessions owned by user_id newest first, returning ((session, trip_title), has_more)."""
     result = await db.execute(
-        select(PlanningSession)
+        select(PlanningSession, Trip.title)
+        .outerjoin(Trip, PlanningSession.applied_trip_id == Trip.id)
         .where(PlanningSession.user_id == user_id)
         .order_by(PlanningSession.created_at.desc(), PlanningSession.id.desc())
         .offset(offset)
         .limit(limit + 1)
     )
-    rows = list(result.scalars().all())
+    rows = [(r[0], r[1]) for r in result.all()]
     has_more = len(rows) > limit
     return rows[:limit], has_more
+
+
+async def rename_session(
+    db: AsyncSession,
+    session: PlanningSession,
+    title: str,
+) -> tuple[PlanningSession, str | None]:
+    """Rename a planning session and return it with any applied trip title."""
+    session.title = title
+    session.updated_at = datetime.now(timezone.utc)
+    await db.commit()
+    await db.refresh(session)
+    applied_title: str | None = None
+    if session.applied_trip_id is not None:
+        applied_title = (
+            await db.execute(
+                select(Trip.title).where(Trip.id == session.applied_trip_id)
+            )
+        ).scalar_one_or_none()
+    return session, applied_title
 
 
 async def get_owned_session(

@@ -1,6 +1,7 @@
-from datetime import datetime
 import uuid
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.schemas.common import UtcDatetime
 
 
 class ProfileOut(BaseModel):
@@ -14,8 +15,8 @@ class ProfileOut(BaseModel):
     avatar_url: str | None
     home_city: str | None
     currency: str
-    created_at: datetime
-    updated_at: datetime
+    created_at: UtcDatetime
+    updated_at: UtcDatetime
 
 
 class ProfileUpdate(BaseModel):

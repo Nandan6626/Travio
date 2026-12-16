@@ -77,14 +77,14 @@ async def test_create_list_patch_and_delete_trip(client, make_token, db_session)
     await db_session.commit()
 
     # List returns only user's trips newest first with day/stop counts
-    list_resp = await client.get("/api/v1/trips", headers=headers)
+    list_resp = await client.get("/api/v1/trips?when=all", headers=headers)
     assert list_resp.status_code == 200
     items = list_resp.json()["items"]
     assert [i["title"] for i in items] == ["Mysuru Weekend", "Older Trip"]
     assert items[0]["day_count"] == 2
     assert items[0]["stop_count"] == 2
 
-    assert (await client.get("/api/v1/trips", headers=other_headers)).json()["items"] == []
+    assert (await client.get("/api/v1/trips?when=all", headers=other_headers)).json()["items"] == []
 
     # PATCH start_date recomputes day dates, and null clears them
     patch_resp = await client.patch(
