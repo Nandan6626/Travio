@@ -1,29 +1,40 @@
-import Logo from "@/components/ui/Logo";
-import Button from "@/components/ui/Button";
+import CtaBand from "@/components/landing/CtaBand";
+import Features from "@/components/landing/Features";
+import Hero from "@/components/landing/Hero";
+import HowItWorks from "@/components/landing/HowItWorks";
+import SiteFooter from "@/components/landing/SiteFooter";
+import SiteHeader from "@/components/landing/SiteHeader";
+import TripIdeas from "@/components/landing/TripIdeas";
+
+export const metadata = {
+  title: {
+    absolute: "Travio — Plan trips by chatting with AI",
+  },
+  description:
+    "Travio is an AI travel planner. Type your trip idea and get a day-by-day plan with places, routes, weather and budget.",
+};
 
 export default function HomePage() {
   return (
-    <main className="mx-auto flex min-h-screen max-w-3xl flex-col items-start justify-center gap-6 px-6 py-16">
-      <Logo size="lg" />
-      <div className="space-y-3">
-        <h1 className="text-3xl font-extrabold tracking-tight text-text sm:text-5xl">
-          Plan your next trip by chatting
-        </h1>
-        <p className="text-base text-text-muted sm:text-lg">
-          Travio is under construction
-        </p>
-      </div>
-      <div className="flex flex-wrap gap-3">
-        <Button href="/login" variant="primary" size="lg">
-          Log in
-        </Button>
-        <Button href="/signup" variant="secondary" size="lg">
-          Sign up
-        </Button>
-        <Button href="/styleguide" variant="ghost" size="lg">
-          View style guide
-        </Button>
-      </div>
-    </main>
+    <div className="flex min-h-screen flex-col bg-bg text-text">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-card focus:bg-primary focus:px-4 focus:py-2 focus:font-heading focus:text-sm focus:font-medium focus:text-primary-text"
+      >
+        Skip to main content
+      </a>
+
+      <SiteHeader />
+
+      <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">
+        <Hero />
+        <TripIdeas />
+        <HowItWorks />
+        <Features />
+        <CtaBand />
+      </main>
+
+      <SiteFooter />
+    </div>
   );
 }

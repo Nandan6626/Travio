@@ -23,7 +23,37 @@ All brand colors, light/dark semantic CSS variables, `@theme inline` Tailwind v4
 - `lib/supabase/proxy.js` — `updateSession(request)` refreshing cookies and verifying claims via `getClaims()`
 - `lib/auth/safeNext.js` — validates relative `?next=` redirect targets (blocks open redirects)
 - `proxy.js` — Next.js 16 proxy protecting `/dashboard`, `/plan`, `/trips`, `/explore`, `/saved`, `/profile`, `/onboarding`
-- Auth routes: `/login`, `/signup`, `/forgot-password`, `/auth/callback`, `/auth/reset-password`, `/auth/error`, and protected `/dashboard` and `/profile`
+- Auth routes: `/login`, `/signup`, `/forgot-password`, `/auth/callback`, `/auth/reset-password`, `/auth/error`, and protected routes under `app/(app)/` (`/dashboard`, `/plan`, `/trips`, `/explore`, `/saved`, `/profile`)
+
+## Landing Page
+
+The public landing page lives at `app/page.jsx` (kept static under Cache Components) and is composed from `components/landing/`:
+- `SiteHeader.jsx` & `SiteFooter.jsx` — public navigation header and footer
+- `Hero.jsx` & `PromptBox.jsx` — hero banner with auto-growing prompt textarea and quick example chips routing to `/plan?q=...`
+- `TripIdeas.jsx`, `TripIdeaCard.jsx`, & `DestinationArt.jsx` — 6 curated Indian trip cards with original theme-aware SVG art
+- `HowItWorks.jsx`, `Features.jsx`, & `CtaBand.jsx` — 3-step guide, feature grid, and final signup band
+- SEO metadata & routes: `app/layout.jsx` (`metadataBase`, Open Graph, Twitter), `app/opengraph-image.jsx`, `app/robots.js`, and `app/sitemap.js`
+
+**How to add a trip idea**:
+1. Add a new object `{ slug, title, place, days, tag, blurb, prompt, art }` to `TRIP_IDEAS` in `web/lib/landing.js` (keeping `prompt` <= 500 characters and `art` matching a key in `ART_TYPES`).
+2. Optionally add a new decorative SVG scene to `web/components/landing/DestinationArt.jsx` and include its key in `ART_TYPES`.
+
+## App Shell
+
+Every route inside `web/app/(app)/` is wrapped by `AppShell` (`web/app/(app)/layout.jsx`):
+- `lib/nav.js` — `NAV_ITEMS` navigation config, `isActive()`, and `getInitials()`
+- `components/icons/Icons.jsx` — inline SVG icons (`Home`, `Sparkle`, `Suitcase`, `Compass`, `Heart`, `User`, `LogOut`, `Menu`, `ChevronDown`)
+- `components/shell/AppShell.jsx` — skip link, responsive sidebar/content grid, and mobile bottom bar
+- `components/shell/Sidebar.jsx` — sticky `240px` sidebar (`lg+`) and `72px` icon rail (`md`–`lg`)
+- `components/shell/BottomNav.jsx` — fixed 5-item bottom bar on phones (`< md`)
+- `components/shell/NavLink.jsx` + `ActiveMarker.jsx` — `ActiveMarker` calls `usePathname()` inside its own small `<Suspense>` so links always render immediately
+- `components/shell/TopBar.jsx` + `UserMenu.jsx` + `UserMenuButton.jsx` — top bar with `New plan`, `ThemeToggle`, and `UserMenu` wrapped in `<Suspense fallback={<AvatarSkeleton />}>`
+- `components/shell/ComingSoon.jsx` — placeholder card used by `/plan`, `/trips`, `/explore`, and `/saved`
+
+**How to add a new nav item**:
+1. Add an entry `{ href, label, shortLabel?, icon, mobile }` to `NAV_ITEMS` in `web/lib/nav.js` (keeping at most 5 items with `mobile: true`).
+2. If it needs a new icon, export the inline SVG in `web/components/icons/Icons.jsx` and add it to `ICON_MAP`.
+3. Create `web/app/(app)/<route>/page.jsx` and ensure the route prefix is protected in `web/proxy.js`.
 
 ## API Client
 
@@ -46,3 +76,38 @@ All brand colors, light/dark semantic CSS variables, `@theme inline` Tailwind v4
 - `components/auth/AuthForm.jsx` — email/password login and signup form
 - `components/auth/GoogleButton.jsx` — optional Google OAuth button (`NEXT_PUBLIC_ENABLE_GOOGLE=true`)
 - `components/auth/LogoutButton.jsx` — signs out and returns to `/login`
+
+## Explore
+
+The `/explore` page (`app/(app)/explore/page.jsx`) connects to FastAPI's `/api/v1/places/*` endpoints via `lib/api/places.js` (`searchPlaces`, `getPlace`) and `lib/explore.js`:
+- `components/explore/ExploreClient.jsx` — URL-synced city + category state (`?city=...&category=...`), `AbortController` cancellation, Load More pagination, mobile List/Map toggle, and desktop sticky split view
+- `components/explore/SearchBar.jsx`, `CategoryTabs.jsx`, `ExploreEmpty.jsx`, `PlaceCard.jsx`, `ResultsList.jsx`
+- `components/explore/PlaceDrawer.jsx` — native `<dialog>` drawer loading place details on demand with safe external links
+
+## Map
+
+The interactive map uses `react-map-gl/maplibre` + `maplibre-gl` with Geoapify vector tiles (`osm-bright` in light mode, `dark-matter-brown` in dark mode) and is loaded strictly in the browser via `next/dynamic` (`ssr: false`).
+
+### Setup
+
+1. Create a browser-only Geoapify API key in the Geoapify dashboard and restrict it to `http://localhost:3000` (and your production domain later). Never put your backend Geoapify key in `web/`.
+2. Set `NEXT_PUBLIC_GEOAPIFY_MAP_KEY=<your-key>` in `web/.env.local` and restart `npm run dev`.
+3. Preview the map demo at `/styleguide/map`.
+
+### Using `MapPanelLazy`
+
+Always import `components/map/MapPanelLazy.jsx` (never import `MapPanel.jsx` directly in pages) so MapLibre is excluded from SSR and non-map bundles:
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `stops` | `Array<{id, name, lat, lon, day, order}>` | `[]` | Numbered pins coloured by day |
+| `routes` | `Array<{day, coordinates}>` | `[]` | Day routes in `[lon, lat]` order |
+| `selectedDay` | `number \| "all" \| null` | `null` | Filters visible pins/routes and fits bounds |
+| `highlightedStopId` | `string \| null` | `null` | Enlarges the matching pin with a saffron ring |
+| `onStopClick` | `(stop) => void` | `undefined` | Pin click callback |
+| `onStopHover` | `(stopId \| null) => void` | `undefined` | Pin hover/focus callback |
+| `height` | `number \| string` | `480` | Map container height (`px` or CSS value) |
+| `className` | `string` | `undefined` | Extra classes for the wrapper |
+| `ariaLabel` | `string` | `"Trip map"` | Accessible region label |
+| `fitPadding` | `number` | `48` | Padding in pixels when fitting bounds |
+| `fitRequest` | `number` | `0` | Increment to re-fit the map to visible stops |

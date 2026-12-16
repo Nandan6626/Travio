@@ -125,3 +125,18 @@ Page / Component → web/lib/api/* (client.js / server.js → core.js)
 - All website API calls go through `web/lib/api/` (`core.js` handles base URL, timeouts via `AbortController`, `X-Request-ID` extraction, and `ApiError` mapping).
 - Browser calls (`apiFetch`) read the token from Supabase, retry once on `401` after `refreshSession()`, and redirect to `/login?next=...` if still unauthorized. Server Component calls (`apiFetchServer`, marked `server-only`) verify claims with `getClaims()` before forwarding the token.
 - The backend assigns an `X-Request-ID` to every response, formats `422` validation errors without echoing values, and returns safe `500` responses with `request_id` only.
+
+## Explore & Place Search (Geoapify)
+
+```text
+/explore page → lib/api/places.js (apiFetch)
+                     │  Authorization: Bearer <token>
+                     ▼
+        FastAPI /api/v1/places/* (SlidingWindowLimiter)
+                     │
+                     ▼
+        GeoapifyClient (TTLCache) → Geoapify API (server GEOAPIFY_API_KEY)
+```
+
+- Set `GEOAPIFY_API_KEY` in `backend/.env` (server key for geocoding, place search, and place details — never exposed to `web/`).
+- The browser only receives normalized Travio schemas (`CityOut`, `PlaceOut`, `PlaceSearchOut`, `PlaceDetailOut`) and loads map tiles directly with its separate origin-restricted `NEXT_PUBLIC_GEOAPIFY_MAP_KEY`.

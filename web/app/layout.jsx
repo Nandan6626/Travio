@@ -14,11 +14,22 @@ const inter = Inter({
 });
 
 export const metadata = {
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"
+  ),
   title: {
     template: "%s · Travio",
     default: "Travio — AI travel planner",
   },
   description: "Plan trips by chatting with Travio's AI travel agents.",
+  openGraph: {
+    siteName: "Travio",
+    type: "website",
+    locale: "en_IN",
+  },
+  twitter: {
+    card: "summary_large_image",
+  },
 };
 
 export default function RootLayout({ children }) {

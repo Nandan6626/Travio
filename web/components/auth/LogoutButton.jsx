@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
-import { createClient } from "@/lib/supabase/client";
+import { signOutAndRedirect } from "@/lib/auth/signOut";
 
 export default function LogoutButton() {
   const router = useRouter();
@@ -11,12 +11,10 @@ export default function LogoutButton() {
 
   async function handleLogout() {
     setLoading(true);
-    const supabase = createClient();
-    if (supabase) {
-      await supabase.auth.signOut();
+    const { error } = await signOutAndRedirect(router);
+    if (error) {
+      setLoading(false);
     }
-    router.replace("/login");
-    router.refresh();
   }
 
   return (

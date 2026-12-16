@@ -1,12 +1,10 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import Card from "@/components/ui/Card";
-import Logo from "@/components/ui/Logo";
-import Spinner from "@/components/ui/Spinner";
-import Button from "@/components/ui/Button";
 import ErrorState from "@/components/feedback/ErrorState";
 import ProfileForm from "@/components/profile/ProfileForm";
+import Card from "@/components/ui/Card";
+import Spinner from "@/components/ui/Spinner";
 import { ApiError, toFriendlyMessage } from "@/lib/api/errors";
 import { getMeServer } from "@/lib/api/profile.server";
 
@@ -25,21 +23,16 @@ async function ProfileContent() {
       redirect("/login?next=/profile");
     }
     return (
-      <div className="w-full space-y-4">
-        <ErrorState
-          title="Could not load your profile"
-          message={toFriendlyMessage(error)}
-          retryHref="/profile"
-        />
-        <Button href="/dashboard" variant="ghost" size="md">
-          Back to dashboard
-        </Button>
-      </div>
+      <ErrorState
+        title="Could not load your profile"
+        message={toFriendlyMessage(error)}
+        retryHref="/profile"
+      />
     );
   }
 
   return (
-    <Card title="Your profile" className="w-full">
+    <Card className="max-w-xl">
       <ProfileForm profile={profile} />
     </Card>
   );
@@ -47,17 +40,20 @@ async function ProfileContent() {
 
 export default function ProfilePage() {
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-xl flex-col items-start justify-center gap-6 px-6 py-16">
-      <Logo size="md" />
+    <div className="space-y-6">
+      <h1 className="text-3xl font-extrabold tracking-tight text-text">
+        Your profile
+      </h1>
+
       <Suspense
         fallback={
-          <Card className="flex w-full justify-center py-8">
+          <Card className="flex max-w-xl justify-center py-8">
             <Spinner />
           </Card>
         }
       >
         <ProfileContent />
       </Suspense>
-    </main>
+    </div>
   );
 }

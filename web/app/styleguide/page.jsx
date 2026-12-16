@@ -30,6 +30,9 @@ export default function StyleguidePage() {
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          <Button href="/styleguide/map" variant="secondary" size="md">
+            Map component demo
+          </Button>
           <Button href="/" variant="ghost" size="md">
             Back home
           </Button>

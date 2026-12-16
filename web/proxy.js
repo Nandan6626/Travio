@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { buildLoginRedirect } from "@/lib/auth/loginRedirect";
 import { updateSession } from "@/lib/supabase/proxy";
 
 const PROTECTED_PREFIXES = [
@@ -22,10 +23,8 @@ export async function proxy(request) {
   const { pathname, search } = request.nextUrl;
 
   if (isProtectedPath(pathname) && !claims) {
-    const loginUrl = request.nextUrl.clone();
-    loginUrl.pathname = "/login";
-    loginUrl.searchParams.set("next", `${pathname}${search}`);
-    return NextResponse.redirect(loginUrl);
+    const redirectPath = buildLoginRedirect(pathname, search);
+    return NextResponse.redirect(new URL(redirectPath, request.url));
   }
 
   if ((pathname === "/login" || pathname === "/signup") && claims) {

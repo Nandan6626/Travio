@@ -153,9 +153,6 @@ export default function ProfileForm({ profile }) {
         >
           Save
         </Button>
-        <Button href="/dashboard" variant="ghost" size="md">
-          Back to dashboard
-        </Button>
       </div>
     </form>
   );

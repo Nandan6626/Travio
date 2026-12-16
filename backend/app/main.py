@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+import httpx
 
 from app.api.v1.router import api_router
 from app.core.config import get_settings
@@ -15,9 +16,18 @@ configure_logging(settings.log_level)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Dispose the database engine pool on application shutdown."""
-    yield
-    await engine.dispose()
+    """Manage shared HTTP clients and dispose DB connections on shutdown."""
+    current_settings = get_settings()
+    app.state.geoapify_http_client = httpx.AsyncClient(
+        base_url=current_settings.geoapify_base_url,
+        timeout=current_settings.geoapify_timeout_seconds,
+        headers={"Accept": "application/json"},
+    )
+    try:
+        yield
+    finally:
+        await app.state.geoapify_http_client.aclose()
+        await engine.dispose()
 
 
 app = FastAPI(

@@ -1,11 +1,13 @@
 import logging
 import uuid
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+import httpx
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.security import (
     AuthConfigError,
     AuthError,
@@ -14,9 +16,16 @@ from app.core.security import (
 )
 from app.db.session import get_db
 from app.models.profile import Profile
+from app.services.cache import TTLCache
+from app.services.geoapify import GeoapifyClient
+from app.services.rate_limit import SlidingWindowLimiter
 
 logger = logging.getLogger(__name__)
 bearer = HTTPBearer(auto_error=False)
+
+_geocode_cache = TTLCache(maxsize=500, ttl=86400)
+_places_cache = TTLCache(maxsize=500, ttl=900)
+_places_limiter = SlidingWindowLimiter(limit_per_minute=30)
 
 
 def _mask_email(email: str | None) -> str:
@@ -126,3 +135,28 @@ async def get_current_profile(
         await db.refresh(profile)
 
     return profile
+
+
+def get_places_limiter() -> SlidingWindowLimiter:
+    """Return the shared per-user rate limiter for place searches."""
+    return _places_limiter
+
+
+def get_geoapify_client(request: Request) -> GeoapifyClient:
+    """Build a GeoapifyClient backed by the shared lifespan httpx.AsyncClient."""
+    settings = get_settings()
+    http_client = getattr(request.app.state, "geoapify_http_client", None)
+    if http_client is None:
+        http_client = httpx.AsyncClient(
+            base_url=settings.geoapify_base_url,
+            timeout=settings.geoapify_timeout_seconds,
+            headers={"Accept": "application/json"},
+        )
+        request.app.state.geoapify_http_client = http_client
+
+    return GeoapifyClient(
+        http_client=http_client,
+        settings=settings,
+        geocode_cache=_geocode_cache,
+        places_cache=_places_cache,
+    )

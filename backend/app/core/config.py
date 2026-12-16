@@ -25,6 +25,13 @@ class Settings(BaseSettings):
     supabase_jwt_algorithms: list[str] = ["ES256", "RS256"]
     supabase_jwt_secret: str = ""  # Legacy HS256 projects only; leave empty otherwise
 
+    geoapify_api_key: str = ""  # Server key only; never sent to browser
+    geoapify_base_url: str = "https://api.geoapify.com"
+    geoapify_timeout_seconds: float = 8.0
+    places_cache_ttl_seconds: int = 900
+    geocode_cache_ttl_seconds: int = 86400
+    places_rate_limit_per_minute: int = 30
+
     @property
     def jwks_url(self) -> str:
         base = self.supabase_url.strip().rstrip("/")

@@ -24,6 +24,8 @@ Travio is an AI travel planner composed of two separate applications that commun
 
 The frontend is a Next.js App Router application written in JavaScript and JSX with Tailwind CSS v4 and Cache Components enabled. It renders the user interface, manages client-side theme and interactive state, and handles Supabase authentication (`@supabase/ssr`) via `web/lib/supabase/` (`client.js`, `server.js`, `proxy.js`). `web/proxy.js` refreshes session cookies and protects app routes using `supabase.auth.getClaims()`, redirecting unauthenticated visitors to `/login?next=<safe path>`. Protected server components render cookie-reading and API-calling logic inside `<Suspense>` boundaries.
 
+Authenticated routes under `web/app/(app)/` share `AppShell` (`components/shell/AppShell.jsx`), which provides a `240px` desktop sidebar (`lg+`), a `72px` tablet icon rail (`md`), a 5-item mobile bottom navigation bar (`< md`), a sticky `TopBar`, and `UserMenu`. To keep Cache Components and instant navigation green without disabling config flags, `ActiveMarker` (`usePathname()`) sits inside a `<Suspense fallback={null}>` inside each `NavLink` (so links always render immediately), and `UserMenu` (reading `getClaims()` and `getMeServer()` after `await connection()`) sits inside `<Suspense fallback={<AvatarSkeleton />}>`.
+
 All API communication goes through `web/lib/api/`:
 - `core.js` + `errors.js`: shared `fetch` wrapper with `NEXT_PUBLIC_API_URL`, `AbortController` timeouts, `ApiError`, and `toFriendlyMessage()`.
 - `client.js` (`apiFetch`): attaches the Supabase access token in the browser, refreshes and retries once on `401`, and redirects to `/login?next=...` on persistent `401`.
@@ -39,6 +41,15 @@ The backend is a Python FastAPI service structured around versioned API routes u
 - **JWT Verification (`app/core/security.py`)**: Inspects the JWT header algorithm without trusting `"none"`, fetches the matching public key by `kid` from Supabase's cached JWKS (`SUPABASE_URL/auth/v1/.well-known/jwks.json`) for `ES256`/`RS256` (or `SUPABASE_JWT_SECRET` for legacy `HS256` only when configured), and validates `exp`, `sub`, `aud`, and `iss`.
 - **Dependencies (`app/api/deps.py`)**: `get_current_claims` enforces Bearer authentication (returning `401 {"detail": "Not authenticated"}` without leaking failure reasons). `get_current_profile` loads the matching `profiles` row by `sub` UUID and creates it on first request (handling concurrent first-request races cleanly).
 - **Endpoints (`app/api/v1/me.py`)**: `GET /api/v1/me` and `PATCH /api/v1/me` read and update allowed profile fields (`display_name`, `home_city`, `currency`).
+
+## Place Search (`backend/app/services/` & `app/api/v1/places.py`)
+
+```text
+/explore → web/lib/api/places.js → GET /api/v1/places/* → SlidingWindowLimiter → GeoapifyClient (TTLCache) → Geoapify API
+```
+
+- **Geoapify Adapter (`app/services/geoapify.py`)**: Uses a single shared `httpx.AsyncClient` managed in FastAPI's `lifespan` (`app.state.geoapify_http_client`) and injected via `get_geoapify_client`. Handles city geocoding (`geocode_city`), category place search (`search_places`), and place details (`place_details`), translating upstream timeouts, HTTP errors, and rejected keys into generic `503` responses without logging or returning the `GEOAPIFY_API_KEY`.
+- **Caching & Rate Limiting (`app/services/cache.py`, `rate_limit.py`)**: `TTLCache` caches city lookups (24h default) and search/detail responses (15m default) with LRU eviction; `SlidingWindowLimiter` enforces per-user per-minute search limits (`429` with `Retry-After`).
 
 ## Database Layer (`backend/app/db/` & `backend/app/models/`)
 
