@@ -6,6 +6,7 @@ const MOBILE_ITEMS = NAV_ITEMS.filter((item) => item.mobile);
 export default function BottomNav() {
   return (
     <nav
+      data-print="hide"
       aria-label="Mobile navigation"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
     >

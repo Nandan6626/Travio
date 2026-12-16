@@ -47,6 +47,7 @@ function checkWebGLSupport() {
  * @param {Array<{id: string, name: string, lat: number, lon: number, day: number, order: number}>} [props.stops]
  * @param {Array<{day: number, coordinates: Array<[number, number]>}>} [props.routes]
  * @param {number|"all"|null} [props.selectedDay]
+ * @param {boolean} [props.dimOtherDays]
  * @param {string|null} [props.highlightedStopId]
  * @param {(stop: object) => void} [props.onStopClick]
  * @param {(stopId: string|null) => void} [props.onStopHover]
@@ -55,11 +56,13 @@ function checkWebGLSupport() {
  * @param {string} [props.ariaLabel]
  * @param {number} [props.fitPadding]
  * @param {number} [props.fitRequest]
+ * @param {import("react").ReactNode} [props.children]
  */
 export default function MapPanel({
   stops = [],
   routes = [],
   selectedDay = null,
+  dimOtherDays = false,
   highlightedStopId = null,
   onStopClick,
   onStopHover,
@@ -68,6 +71,7 @@ export default function MapPanel({
   ariaLabel = "Trip map",
   fitPadding = 48,
   fitRequest = 0,
+  children,
 }) {
   const theme = useMapTheme();
   const mapRef = useRef(null);
@@ -80,21 +84,48 @@ export default function MapPanel({
   const apiKey = (process.env.NEXT_PUBLIC_GEOAPIFY_MAP_KEY || "").trim();
   const mapStyle = getMapStyleUrl(theme, apiKey);
 
+  const hasSelectedDay =
+    selectedDay !== null && selectedDay !== undefined && selectedDay !== "all";
+
   const cleanedStops = useMemo(() => cleanStops(stops), [stops]);
-  const visibleStops = useMemo(
+  const focusStops = useMemo(
     () => filterByDay(cleanedStops, selectedDay),
     [cleanedStops, selectedDay]
   );
-  const routesGeoJSON = useMemo(
-    () => routesToGeoJSON(routes, selectedDay),
-    [routes, selectedDay]
+  const visibleStops = useMemo(
+    () => (dimOtherDays && hasSelectedDay ? cleanedStops : focusStops),
+    [dimOtherDays, hasSelectedDay, cleanedStops, focusStops]
   );
+  const focusRouteCoords = useMemo(() => {
+    if (!Array.isArray(routes)) return [];
+    const targetDay = hasSelectedDay ? Number(selectedDay) : null;
+    const coords = [];
+    for (const r of routes) {
+      if (!r || !Array.isArray(r.coordinates)) continue;
+      if (hasSelectedDay && Number(r.day) !== targetDay) continue;
+      coords.push(...r.coordinates);
+    }
+    return coords;
+  }, [routes, hasSelectedDay, selectedDay]);
+
+  const routesGeoJSON = useMemo(
+    () => routesToGeoJSON(routes, selectedDay, dimOtherDays),
+    [routes, selectedDay, dimOtherDays]
+  );
+
+  const hasOsrmRoute = useMemo(
+    () => Array.isArray(routes) && routes.some((r) => r?.source === "osrm"),
+    [routes]
+  );
+  const attributionText = hasOsrmRoute
+    ? `${MAP_ATTRIBUTION} · Routes © OSRM`
+    : MAP_ATTRIBUTION;
 
   const fitBoundsNow = useCallback(
     (animate = true) => {
       const map = mapRef.current;
       if (!map || !mapLoadedRef.current) return;
-      const bounds = computeBounds(visibleStops);
+      const bounds = computeBounds(focusStops, focusRouteCoords);
       if (!bounds) return;
 
       const reducedMotion =
@@ -107,7 +138,7 @@ export default function MapPanel({
         duration: animate && !reducedMotion ? 800 : 0,
       });
     },
-    [visibleStops, fitPadding]
+    [focusStops, focusRouteCoords, fitPadding]
   );
 
   useEffect(() => {
@@ -116,7 +147,7 @@ export default function MapPanel({
   }, [fitBoundsNow, fitRequest]);
 
   const initialBounds = useMemo(
-    () => computeBounds(visibleStops),
+    () => computeBounds(focusStops, focusRouteCoords),
     // Computed for initial mount only; subsequent updates use fitBoundsNow.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [mapInstanceKey]
@@ -221,7 +252,7 @@ export default function MapPanel({
         <AttributionControl
           position="bottom-right"
           compact={false}
-          customAttribution={MAP_ATTRIBUTION}
+          customAttribution={attributionText}
         />
 
         <Source id="travio-routes" type="geojson" data={routesGeoJSON}>
@@ -235,34 +266,55 @@ export default function MapPanel({
                   ? ROUTE_CASING_COLORS.dark
                   : ROUTE_CASING_COLORS.light,
               "line-width": 7,
-              "line-opacity": 0.75,
+              "line-opacity": ["case", ["boolean", ["get", "dimmed"], false], 0.2, 0.9],
             }}
           />
           <Layer
-            id="travio-routes-line"
+            id="travio-routes-road"
             type="line"
+            filter={["==", ["get", "source"], "osrm"]}
             layout={{ "line-cap": "round", "line-join": "round" }}
             paint={{
               "line-color": ["get", "color"],
-              "line-width": 4,
-              "line-opacity": 0.85,
+              "line-width": 4.5,
+              "line-opacity": ["case", ["boolean", ["get", "dimmed"], false], 0.2, 0.92],
+            }}
+          />
+          <Layer
+            id="travio-routes-estimate"
+            type="line"
+            filter={["==", ["get", "source"], "estimate"]}
+            layout={{ "line-cap": "round", "line-join": "round" }}
+            paint={{
+              "line-color": ["get", "color"],
+              "line-width": 3,
+              "line-dasharray": [1.5, 1.5],
+              "line-opacity": ["case", ["boolean", ["get", "dimmed"], false], 0.2, 0.85],
             }}
           />
         </Source>
 
         {visibleStops.map((stop) => {
           const isHighlighted = highlightedStopId === stop.id;
+          const isDimmed =
+            dimOtherDays &&
+            hasSelectedDay &&
+            Number(stop.day) !== Number(selectedDay);
+          const suppressTooltip = Boolean(highlightedStopId && !isHighlighted);
+
           return (
             <Marker
               key={stop.id}
               longitude={stop.lon}
               latitude={stop.lat}
               anchor="bottom"
-              style={{ zIndex: isHighlighted ? 20 : 1 }}
+              style={{ zIndex: isHighlighted ? 20 : isDimmed ? 0 : 1 }}
             >
               <StopMarker
                 stop={stop}
                 highlighted={isHighlighted}
+                dimmed={isDimmed}
+                suppressTooltip={suppressTooltip}
                 onClick={onStopClick}
                 onHover={onStopHover}
               />
@@ -270,6 +322,7 @@ export default function MapPanel({
           );
         })}
       </Map>
+      {children}
     </div>
   );
 }

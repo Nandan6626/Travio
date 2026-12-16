@@ -1,4 +1,5 @@
 import logging
+from typing import Any
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -9,12 +10,41 @@ from app.core.logging import request_id_ctx
 logger = logging.getLogger(__name__)
 
 
+class AppError(Exception):
+    """Structured API error carrying HTTP status, machine-readable code, and extra body fields."""
+
+    def __init__(
+        self,
+        status_code: int,
+        code: str,
+        detail: str,
+        **extra: Any,
+    ) -> None:
+        super().__init__(detail)
+        self.status_code = status_code
+        self.code = code
+        self.detail = detail
+        self.extra = extra
+
+
 def _get_request_id(request: Request) -> str:
     return getattr(request.state, "request_id", None) or request_id_ctx.get("-")
 
 
 def register_exception_handlers(app: FastAPI) -> None:
     """Register safe global exception handlers on the FastAPI app."""
+
+    @app.exception_handler(AppError)
+    async def app_error_handler(
+        request: Request,
+        exc: AppError,
+    ) -> JSONResponse:
+        request_id = _get_request_id(request)
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"detail": exc.detail, "code": exc.code, **exc.extra},
+            headers={"X-Request-ID": request_id},
+        )
 
     @app.exception_handler(StarletteHTTPException)
     async def http_exception_handler(

@@ -9,7 +9,10 @@ import Logo from "@/components/ui/Logo";
 
 export default function TopBar() {
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border bg-bg/90 px-4 backdrop-blur md:px-8">
+    <header
+      data-print="hide"
+      className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border bg-bg/90 px-4 backdrop-blur md:px-8"
+    >
       <Link
         href="/dashboard"
         aria-label="Travio Home"

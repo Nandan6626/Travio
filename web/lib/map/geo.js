@@ -25,9 +25,14 @@ export function filterByDay(stops, day) {
   return stops.filter((stop) => Number(stop?.day) === target);
 }
 
-export function computeBounds(stops) {
+export function computeBounds(stops, extraCoords = []) {
   const valid = cleanStops(stops);
-  if (valid.length === 0) return null;
+  const validExtra = Array.isArray(extraCoords)
+    ? extraCoords.filter(
+        (pt) => Array.isArray(pt) && pt.length >= 2 && isValidCoord(pt[1], pt[0])
+      )
+    : [];
+  if (valid.length === 0 && validExtra.length === 0) return null;
 
   let minLat = Infinity;
   let maxLat = -Infinity;
@@ -41,7 +46,14 @@ export function computeBounds(stops) {
     if (stop.lon > maxLon) maxLon = stop.lon;
   }
 
-  if (valid.length === 1 || (minLat === maxLat && minLon === maxLon)) {
+  for (const [lon, lat] of validExtra) {
+    if (lat < minLat) minLat = lat;
+    if (lat > maxLat) maxLat = lat;
+    if (lon < minLon) minLon = lon;
+    if (lon > maxLon) maxLon = lon;
+  }
+
+  if (minLat === maxLat && minLon === maxLon) {
     const pad = 0.01;
     return [
       [
@@ -61,7 +73,7 @@ export function computeBounds(stops) {
   ];
 }
 
-export function routesToGeoJSON(routes, selectedDay = null) {
+export function routesToGeoJSON(routes, selectedDay = null, dimOtherDays = false) {
   if (!Array.isArray(routes)) {
     return { type: "FeatureCollection", features: [] };
   }
@@ -73,7 +85,8 @@ export function routesToGeoJSON(routes, selectedDay = null) {
   const features = [];
   for (const route of routes) {
     if (!route || typeof route !== "object") continue;
-    if (filterDay && Number(route.day) !== targetDay) continue;
+    const isOtherDay = filterDay && Number(route.day) !== targetDay;
+    if (isOtherDay && !dimOtherDays) continue;
 
     const coords = Array.isArray(route.coordinates)
       ? route.coordinates.filter(
@@ -88,6 +101,8 @@ export function routesToGeoJSON(routes, selectedDay = null) {
       properties: {
         day: route.day,
         color: dayColor(route.day),
+        source: route.source === "osrm" ? "osrm" : "estimate",
+        dimmed: isOtherDay,
       },
       geometry: {
         type: "LineString",

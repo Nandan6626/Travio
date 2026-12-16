@@ -58,4 +58,59 @@ The backend is a Python FastAPI service structured around versioned API routes u
 - **Migrations (`backend/alembic/`)**: Configured with Alembic's async template reading `settings.database_url`, importing `app.models` for autogeneration.
 - **Tables**:
   - `profiles` (`app/models/profile.py`): One row per user (`id` `Uuid` primary key matching the Supabase Auth user id, indexed unique `email`, optional `display_name`, `avatar_url`, `home_city`, `currency` defaulting to `"INR"`, and timestamps). Row Level Security is enabled on PostgreSQL with no public policies so Supabase's Data API cannot read or write rows directly.
+  - `planning_sessions` & `planning_messages` (`app/models/planning.py`): Async trip-planning jobs owned by `profiles.id` (`ondelete CASCADE`), storing status, step/progress, versioned itinerary `snapshot` JSON (`schema_version = 1`), and ordered conversation messages (`prompt`, `question`, `answer`, `note`, `error`), with PostgreSQL RLS enabled in migration `0002`.
 - **Health Checks**: `GET /api/v1/health` reports service liveness (`200`), and `GET /api/v1/health/db` runs `SELECT 1` (`200 {"database": "ok"}` or `503 {"database": "unavailable"}` without exposing connection details).
+
+## Planning Subsystem (`backend/app/services/planning/` & `app/api/v1/plan.py`)
+
+```text
+POST /plan/generate → 202 → PlanRunner (Semaphore + Timeout) → Planner → snapshot → GET /plan/sessions/{id} (polling)
+```
+
+- **Routes (`app/api/v1/plan.py`)**: Owner-only endpoints (`POST /plan/generate`, `GET /plan/sessions`, `GET /plan/sessions/{id}`, `POST /plan/sessions/{id}/messages`, `DELETE /plan/sessions/{id}`). Missing or unowned sessions return `404`; detail polling sets `Cache-Control: no-store`.
+- **Runner (`app/services/planning/runner.py`)**: Executes plans as in-process background `asyncio` tasks using fresh sessions from `SessionLocal`, bounding server-wide concurrency (`PLAN_MAX_CONCURRENT_RUNS`), timing out long runs (`PLAN_RUN_TIMEOUT_SECONDS`), recovering stale jobs at startup, and cancelling active tasks cleanly on shutdown. Designed for a single FastAPI worker (`--workers 1`); scaling to multiple workers later requires an external queue.
+- **Planner Interface (`app/services/planning/base.py`, `fake.py`, `ai/`)**: Decouples API/runner from planning logic via `Planner.plan(request, report) -> Ready | NeedsInput`. Switch backends via `PLANNER_BACKEND=fake|ai`:
+  - `FakePlanner`: deterministic offline sample plans.
+  - `AiPlanner` (`app/services/planning/ai/graph.py`): 8-node LangGraph pipeline built with `Runtime[PlanningDeps]`:
+
+```text
+START → understand ──(needs_input)──► END
+            │
+            ▼
+       resolve_city ─(needs_input)──► END
+            │
+            ▼
+       find_places (Geoapify) → check_weather (Open-Meteo) → build_days (LLM)
+                                                                 ▲       │
+                                              (repair, max 1x) ──┴───────▼
+                                                              validate_and_route (OSRM / Haversine)
+                                                                         │
+                                                                         ▼
+                                                              budget (Python) → assemble → END
+```
+
+- **Grounding & Prompt-Injection Defence**: User text and OpenStreetMap place names stay in user messages only (never interpolated into `UNDERSTAND_SYSTEM` or `BUILD_SYSTEM`). The LLM outputs only candidate keys (`c1`...) and schedule structure; `validate_and_route` drops unknown/stay keys, triggers at most one repair loop, computes all budget totals in `ai/budget.py`, and calls `OsrmClient.route()` once per multi-stop day to attach road travel times plus Douglas–Peucker simplified GeoJSON routes (`app/services/geometry.py`, capped at 500 points) into optional `Day.route`. Computing and saving routes on the backend prevents direct browser requests to OSRM, keeps the 1 req/s server throttle/cache shared, and allows `FakePlanner` and pre-W12 snapshots to render cleanly as dashed `"estimate"` lines.
+- **Cost Controls**: Bounded `ai_max_llm_calls_per_plan` (4), `ai_max_days` (7), and `ai_max_candidates` (60), plus token/duration INFO logging without prompt text. Typical `gpt-6-luna` usage (~1.5k–3k input + ~0.8k–1.5k output tokens) costs under ₹0.15 per generated plan.
+
+## Trips & Apply Subsystem (`backend/app/services/trips/` & `app/api/v1/trips.py`)
+
+```text
+profiles ──< trip_members (role: OWNER/EDITOR/VIEWER) >── trips ──< trip_days ──< trip_items
+                                                            ▲  │
+                 planning_sessions (applied_trip_id) ───────┘  └──(source_session_id)──► planning_sessions
+```
+
+- **Role Access (`app/services/trips/access.py`)**: Every trip read/write passes through `get_trip_for(db, user_id, trip_id, need)`. Non-members receive `404 Trip not found`; insufficient roles (`VIEWER` on edit, non-`OWNER` on delete) receive `403`.
+- **Transactional Apply (`app/services/trips/apply.py`)**: `POST /api/v1/plan/sessions/{id}/apply` locks the session row on PostgreSQL (`FOR UPDATE`), rejects non-READY/duplicate snapshot versions (`409 not_ready` / `409 already_applied`), checks target trip edit permission, surfaces overlapping day numbers (`409 day_conflict` with `conflicting_days`) unless `on_conflict="replace_days"`, inserts normalized `TripDay` + `TripItem` rows, and records `applied_trip_id` + `applied_snapshot_version` atomically. All 4 trip tables enforce PostgreSQL RLS in migration `0003`.
+
+## Plan Versions & Chat Edits (`backend/app/services/planning/versions.py` & `ai/edit.py`)
+
+```text
+POST /messages (READY) → edit message → PlanRunner (mode="edit") → new PlanningVersion
+                                                                           │
+  POST /undo ◄──── ChangesBanner / diffItineraries() ◄──── GET /versions/{n-1}
+```
+
+- **Immutable Snapshot Stack (`planning_versions`, migration `0004`)**: Every accepted itinerary creates a new `PlanningVersion` row (`source='initial' | 'edit' | 'undo'`, capped by `plan_max_versions=20`). Undo (`POST /api/v1/plan/sessions/{id}/undo`) appends a new version holding the parent snapshot and its `parent_version` pointer so undo works as a stack without mutating past rows.
+- **Non-Destructive Edit Runs**: While an edit runs in `PENDING`/`RUNNING`, `planning_sessions.snapshot` stays untouched. Any error, invalid plan, timeout, or restart in edit mode restores `READY` with the existing snapshot intact and appends an assistant error message.
+- **AiPlanner Edit Path (`ai/edit.py`)**: `load_current` turns existing stops into candidate keys (`c1`...) alongside fresh Geoapify places; `build_edit` uses `EDIT_SYSTEM` to keep unchanged days intact, checks structural equality (skipping duplicate versions), and warns if a single-day request touches over 70% of stops.

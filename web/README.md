@@ -111,3 +111,36 @@ Always import `components/map/MapPanelLazy.jsx` (never import `MapPanel.jsx` dir
 | `ariaLabel` | `string` | `"Trip map"` | Accessible region label |
 | `fitPadding` | `number` | `48` | Padding in pixels when fitting bounds |
 | `fitRequest` | `number` | `0` | Increment to re-fit the map to visible stops |
+
+## Planner pages
+
+The AI trip planner UI lives at `/plan` and `/plan/[sessionId]`, using SWR (`lib/swr.js`) backed by `apiFetch` (`lib/api/plan.js`):
+
+```text
+submit (/plan) → POST /plan/generate → 202 { session_id }
+                                              │
+                                              ▼
+                       /plan/[sessionId] polls GET every 2 s
+                                 │            │            │
+                                 ▼            ▼            ▼
+                               READY     NEEDS_INPUT     FAILED
+                         (itinerary+map) (answer→202) (retry/edit)
+```
+
+- `/plan` (`app/(app)/plan/page.jsx`): Reads `?q=` inside `<Suspense>`, prefills `NewPlanForm` without auto-submitting, and lists `RecentPlans` via SWR (`/plan/sessions?limit=5`).
+- `/plan/[sessionId]` (`app/(app)/plan/[sessionId]/page.jsx`): Awaits `params` inside `<Suspense>`, validates UUID format, and renders `PlanSessionClient` with `data-full-bleed="true"` so `AppShell` removes the `max-w-6xl` container padding for the 3-pane desktop (`ChatPanel | ItineraryPanel | PlanMapPane`), 2-column tablet, and 3-tab mobile layout. Polling stops automatically once finished or after 3 minutes (with a manual "Check again" button).
+
+## Itinerary panel
+
+When a session reaches `READY`, `components/itinerary/ItineraryPanel.jsx` renders the full day-by-day view:
+- `TripHeader`: trip title, place, formatted dates (`Dates not set` when omitted), traveller count, budget summary, **Copy as text** (plain-text clipboard summary via `lib/itinerary.js`), and **Print** (`@media print` in `app/globals.css` hides `data-print="hide"` shell/chat/map elements).
+- `DayChips`: sticky horizontal day filter (`All days`, `Day 1`...) that scrolls to a day card, collapses non-selected days, and filters + re-fits the map (`selectedDay`).
+- `DayCard`, `WeatherChip`, `TravelConnector`, and `StopCard`: coloured pin badges matching map pins, time ranges, per-person cost badges (`Free`, `~₹X`, or `Verified`), expandable notes, map hover/focus/click highlight sync, and **Details** opening `PlaceDrawer` (or OpenStreetMap fallback when `place_id` is null).
+- `BudgetSection` & `NoticeBox`: CSS bar breakdown (`Stay`, `Food`, `Transport`, `Activities`, `Other`) plus warnings and assumptions.
+- **Road routes & legend (`PlanMapPane`, `MapPanel`, `MapLegend`)**: `snapshotToRoutes()` extracts each day's backend-saved `route` (`"osrm"` renders solid coloured road lines with `Routes © OSRM` attribution; `"estimate"` or legacy snapshots without `route` render dashed lines). Selecting a day fades non-selected routes/pins (`dimOtherDays`), fits both stops and route geometry (`computeBounds`), and links with `MapLegend` and hover/focus `StopMarker` tooltips.
+
+## Trips & Save-to-trip
+
+- **Saving a plan (`ApplyDialog`)**: On a `READY` plan session, **Save to trip** opens `ApplyDialog` (backed by `lib/api/trips.js`), letting the user create a new trip or append days to an editable existing trip, handling `409 day_conflict` inline with a **Replace days** retry and `409 already_applied` cleanly. Once applied, the header swaps to an **Open trip** button with a **Saved** badge (or **Update trip** when the plan changes later).
+- **Trip pages (`/trips` & `/trips/[tripId]`)**: `TripList` paginates saved/shared trips with `TripCard` summaries (`lib/trips.js`), and `TripClient` renders a read-only 2-column desktop / 2-tab mobile view reusing `ItineraryPanel` (`tripToSnapshot`), `PlanMapPane`, `usePlanLinking`, and `DeleteTripDialog` (owner-only).
+- **Chat Edits, Diff & Undo**: On a `READY` plan, `AnswerBox` and `EditChips` submit edit requests (`kind="edit"`) while dimming the existing itinerary/map with `"Updating your plan…"`. When `current_version` increases, `PlanSessionClient` fetches the previous version via `getVersion()`, computes `diffItineraries()` (`lib/planDiff.js`), renders `ChangesBanner` with **Undo** (`undoPlan()`), and highlights changed `StopCard` rows with `New` / `Moved` / `Time changed` badges.

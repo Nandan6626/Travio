@@ -114,6 +114,29 @@ describe("api core request()", () => {
       code: "config",
     });
   });
+
+  it("preserves parsed 409 body fields (code, conflicting_days, trip_id)", async () => {
+    const conflictBody = {
+      detail: "This trip already has days 1, 2.",
+      code: "day_conflict",
+      conflicting_days: [1, 2],
+    };
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(conflictBody), {
+        status: 409,
+        headers: { "content-type": "application/json" },
+      })
+    );
+
+    await expect(
+      request("/plan/sessions/abc/apply", { method: "POST", body: {} })
+    ).rejects.toMatchObject({
+      name: "ApiError",
+      status: 409,
+      code: "day_conflict",
+      body: conflictBody,
+    });
+  });
 });
 
 describe("toFriendlyMessage()", () => {

@@ -261,6 +261,132 @@ export function Close({ className }) {
   );
 }
 
+export function Check({ className }) {
+  return (
+    <svg {...baseSvgProps(className)}>
+      <path d="M5 12l5 5L20 7" />
+    </svg>
+  );
+}
+
+export function MoreHorizontal({ className }) {
+  return (
+    <svg {...baseSvgProps(className)}>
+      <circle cx="6" cy="12" r="1.25" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.25" fill="currentColor" stroke="none" />
+      <circle cx="18" cy="12" r="1.25" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function Trash({ className }) {
+  return (
+    <svg {...baseSvgProps(className)}>
+      <path d="M4 7h16" />
+      <path d="M10 11v6" />
+      <path d="M14 11v6" />
+      <path d="M6 7l1 13a1.5 1.5 0 0 0 1.5 1.5h7A1.5 1.5 0 0 0 17 20l1-13" />
+      <path d="M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7" />
+    </svg>
+  );
+}
+
+export function Cloud({ className }) {
+  return (
+    <svg {...baseSvgProps(className)}>
+      <path d="M6.5 18h11a4 4 0 0 0 .8-7.9A5.5 5.5 0 0 0 7.6 8.6 3.8 3.8 0 0 0 6.5 18Z" />
+    </svg>
+  );
+}
+
+export function CloudRain({ className }) {
+  return (
+    <svg {...baseSvgProps(className)}>
+      <path d="M6.5 15h11a4 4 0 0 0 .8-7.9A5.5 5.5 0 0 0 7.6 5.6 3.8 3.8 0 0 0 6.5 15Z" />
+      <path d="M9 18l-1 3" />
+      <path d="M13 18l-1 3" />
+      <path d="M17 18l-1 3" />
+    </svg>
+  );
+}
+
+export function CloudLightning({ className }) {
+  return (
+    <svg {...baseSvgProps(className)}>
+      <path d="M6.5 15h11a4 4 0 0 0 .8-7.9A5.5 5.5 0 0 0 7.6 5.6 3.8 3.8 0 0 0 6.5 15Z" />
+      <path d="M13 15l-2 4h3l-2 3" />
+    </svg>
+  );
+}
+
+export function CloudFog({ className }) {
+  return (
+    <svg {...baseSvgProps(className)}>
+      <path d="M6.5 14h11a4 4 0 0 0 .8-7.9A5.5 5.5 0 0 0 7.6 4.6 3.8 3.8 0 0 0 6.5 14Z" />
+      <path d="M5 17.5h14" />
+      <path d="M7 20.5h10" />
+    </svg>
+  );
+}
+
+export function Snowflake({ className }) {
+  return (
+    <svg {...baseSvgProps(className)}>
+      <path d="M12 3v18" />
+      <path d="M5 7l14 10" />
+      <path d="M19 7L5 17" />
+    </svg>
+  );
+}
+
+export function Copy({ className }) {
+  return (
+    <svg {...baseSvgProps(className)}>
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+    </svg>
+  );
+}
+
+export function Printer({ className }) {
+  return (
+    <svg {...baseSvgProps(className)}>
+      <path d="M6 9V4h12v5" />
+      <rect x="3" y="9" width="18" height="8" rx="2" />
+      <rect x="6" y="14" width="12" height="6" rx="1" />
+    </svg>
+  );
+}
+
+export function Car({ className }) {
+  return (
+    <svg {...baseSvgProps(className)}>
+      <path d="M5 16v2a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-4l2.2-5A2 2 0 0 1 6 8h12a2 2 0 0 1 1.8 1l2.2 5v4a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-2H5Z" />
+      <circle cx="6.5" cy="14" r="1" fill="currentColor" stroke="none" />
+      <circle cx="17.5" cy="14" r="1" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function AlertTriangle({ className }) {
+  return (
+    <svg {...baseSvgProps(className)}>
+      <path d="M12 3L2 20h20L12 3Z" />
+      <path d="M12 10v4" />
+      <circle cx="12" cy="17" r="0.75" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function RotateCcw({ className }) {
+  return (
+    <svg {...baseSvgProps(className)}>
+      <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+      <path d="M3 3v5h5" />
+    </svg>
+  );
+}
+
 const ICON_MAP = {
   home: Home,
   sparkle: Sparkle,
@@ -287,6 +413,19 @@ const ICON_MAP = {
   clock: Clock,
   "external-link": ExternalLink,
   close: Close,
+  check: Check,
+  "more-horizontal": MoreHorizontal,
+  trash: Trash,
+  cloud: Cloud,
+  "cloud-rain": CloudRain,
+  "cloud-lightning": CloudLightning,
+  "cloud-fog": CloudFog,
+  snowflake: Snowflake,
+  copy: Copy,
+  printer: Printer,
+  car: Car,
+  "alert-triangle": AlertTriangle,
+  "rotate-ccw": RotateCcw,
 };
 
 export function Icon({ name, className }) {

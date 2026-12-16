@@ -126,3 +126,23 @@
     scroll-behavior: auto !important;
   }
 }
+
+@media print {
+  [data-print="hide"] {
+    display: none !important;
+  }
+
+  [data-print="root"] {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+  }
+
+  [data-print="plan"] {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+}

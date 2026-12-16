@@ -6,6 +6,7 @@ import { NAV_ITEMS } from "@/lib/nav";
 export default function Sidebar() {
   return (
     <aside
+      data-print="hide"
       aria-label="Primary navigation"
       className="hidden md:flex md:w-[72px] lg:w-[240px] md:sticky md:top-0 md:h-screen shrink-0 flex-col border-r border-border bg-surface"
     >

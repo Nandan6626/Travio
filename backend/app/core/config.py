@@ -32,6 +32,29 @@ class Settings(BaseSettings):
     geocode_cache_ttl_seconds: int = 86400
     places_rate_limit_per_minute: int = 30
 
+    planner_backend: str = "fake"  # "fake" or "ai"
+    plan_max_concurrent_runs: int = 3
+    plan_max_active_per_user: int = 2
+    plan_run_timeout_seconds: float = 180.0
+    plan_generate_rate_limit_per_minute: int = 5
+    plan_stale_after_minutes: int = 10
+    plan_max_versions: int = 20
+    fake_planner_step_delay_seconds: float = 0.6
+
+    openai_api_key: str = ""
+    openai_model: str = "gpt-6-luna"  # gpt-4o-mini works until 14 Jan 2027
+    openai_reasoning_effort: str = "low"  # used only if model supports it
+    openai_timeout_seconds: float = 45.0
+    openai_max_output_tokens: int = 4000
+    ai_max_llm_calls_per_plan: int = 4  # understand + build + 1 repair + 1 spare
+    ai_max_days: int = 7
+    ai_max_candidates: int = 60
+
+    osrm_base_url: str = "https://router.project-osrm.org"
+    osrm_profile: str = "driving"
+    open_meteo_base_url: str = "https://api.open-meteo.com"
+    outbound_user_agent: str = "Travio/0.1 (student project)"
+
     @property
     def jwks_url(self) -> str:
         base = self.supabase_url.strip().rstrip("/")

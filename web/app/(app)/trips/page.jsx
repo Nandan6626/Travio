@@ -1,4 +1,4 @@
-import ComingSoon from "@/components/shell/ComingSoon";
+import TripList from "@/components/trips/TripList";
 
 export const metadata = {
   title: "Trips",
@@ -6,11 +6,17 @@ export const metadata = {
 
 export default function TripsPage() {
   return (
-    <ComingSoon
-      icon="suitcase"
-      title="Your trips"
-      description="All your saved trips and planning chats—from Mysuru weekend getaways to Goa itineraries—will show here."
-      badge="Coming in W15"
-    />
+    <div className="space-y-6">
+      <header className="space-y-1">
+        <h1 className="font-heading text-3xl font-extrabold tracking-tight text-text">
+          Your trips
+        </h1>
+        <p className="text-base text-text-muted">
+          Saved itineraries ready to view and share.
+        </p>
+      </header>
+
+      <TripList />
+    </div>
   );
 }

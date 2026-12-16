@@ -102,7 +102,14 @@ export async function request(
     const details = parsed?.errors || parsed || null;
     const code =
       parsed?.code || (response.status >= 500 ? "server_error" : "http_error");
-    throw new ApiError(response.status, code, message, requestId, details);
+    throw new ApiError(
+      response.status,
+      code,
+      message,
+      requestId,
+      details,
+      parsed
+    );
   }
 
   return parsed;

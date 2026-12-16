@@ -69,13 +69,22 @@ describe("computeBounds()", () => {
       [76.5, 12.2],
       [76.8, 12.5],
     ]);
+
+    const withRouteCoords = computeBounds(
+      [{ id: "1", name: "A", lat: 12.2, lon: 76.5, day: 1, order: 1 }],
+      [[76.9, 12.4]]
+    );
+    expect(withRouteCoords).toEqual([
+      [76.5, 12.2],
+      [76.9, 12.4],
+    ]);
   });
 });
 
 describe("routesToGeoJSON() & straightLineRoutes()", () => {
-  it("builds FeatureCollection, skips 1-point routes, and respects selectedDay", () => {
+  it("builds FeatureCollection, preserves source, supports dimOtherDays, and respects selectedDay", () => {
     const routes = [
-      { day: 1, coordinates: [[76.65, 12.3], [76.66, 12.31]] },
+      { day: 1, source: "osrm", coordinates: [[76.65, 12.3], [76.66, 12.31]] },
       { day: 2, coordinates: [[76.67, 12.27]] },
       { day: 3, coordinates: [[76.57, 12.42], [76.58, 12.43]] },
     ];
@@ -84,11 +93,18 @@ describe("routesToGeoJSON() & straightLineRoutes()", () => {
     expect(all.type).toBe("FeatureCollection");
     expect(all.features).toHaveLength(2);
     expect(all.features[0].properties.color).toBe(dayColor(1));
+    expect(all.features[0].properties.source).toBe("osrm");
     expect(all.features[1].properties.color).toBe(dayColor(3));
+    expect(all.features[1].properties.source).toBe("estimate");
 
     const onlyDay1 = routesToGeoJSON(routes, 1);
     expect(onlyDay1.features).toHaveLength(1);
     expect(onlyDay1.features[0].properties.day).toBe(1);
+
+    const dimmed = routesToGeoJSON(routes, 1, true);
+    expect(dimmed.features).toHaveLength(2);
+    expect(dimmed.features[0].properties.dimmed).toBe(false);
+    expect(dimmed.features[1].properties.dimmed).toBe(true);
   });
 
   it("creates 2 straight-line routes in [lon, lat] order for sample Mysuru trip", () => {

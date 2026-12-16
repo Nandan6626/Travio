@@ -14,10 +14,12 @@ from app.core.security import (
     AuthUnavailableError,
     verify_access_token,
 )
-from app.db.session import get_db
+from app.db.session import SessionLocal, get_db
 from app.models.profile import Profile
 from app.services.cache import TTLCache
 from app.services.geoapify import GeoapifyClient
+from app.services.planning.factory import get_planner
+from app.services.planning.runner import PlanRunner
 from app.services.rate_limit import SlidingWindowLimiter
 
 logger = logging.getLogger(__name__)
@@ -25,7 +27,9 @@ bearer = HTTPBearer(auto_error=False)
 
 _geocode_cache = TTLCache(maxsize=500, ttl=86400)
 _places_cache = TTLCache(maxsize=500, ttl=900)
+_osrm_cache = TTLCache(maxsize=500, ttl=86400)
 _places_limiter = SlidingWindowLimiter(limit_per_minute=30)
+_plan_generate_limiter = SlidingWindowLimiter(limit_per_minute=5)
 
 
 def _mask_email(email: str | None) -> str:
@@ -160,3 +164,44 @@ def get_geoapify_client(request: Request) -> GeoapifyClient:
         geocode_cache=_geocode_cache,
         places_cache=_places_cache,
     )
+
+
+def get_plan_generate_limiter() -> SlidingWindowLimiter:
+    """Return the shared per-user rate limiter for plan generation."""
+    return _plan_generate_limiter
+
+
+def get_plan_runner(request: Request) -> PlanRunner:
+    """Return the shared background PlanRunner attached to app.state."""
+    runner = getattr(request.app.state, "plan_runner", None)
+    if runner is None:
+        settings = get_settings()
+        geo_http = getattr(request.app.state, "geoapify_http_client", None)
+        if geo_http is None:
+            geo_http = httpx.AsyncClient(
+                base_url=settings.geoapify_base_url,
+                timeout=settings.geoapify_timeout_seconds,
+                headers={"Accept": "application/json"},
+            )
+            request.app.state.geoapify_http_client = geo_http
+        out_http = getattr(request.app.state, "outbound_http_client", None)
+        if out_http is None:
+            out_http = httpx.AsyncClient(
+                timeout=8.0,
+                headers={"User-Agent": settings.outbound_user_agent},
+            )
+            request.app.state.outbound_http_client = out_http
+        runner = PlanRunner(
+            SessionLocal,
+            lambda s: get_planner(
+                s,
+                geoapify_http_client=geo_http,
+                outbound_http_client=out_http,
+                geocode_cache=_geocode_cache,
+                places_cache=_places_cache,
+                osrm_cache=_osrm_cache,
+            ),
+            settings,
+        )
+        request.app.state.plan_runner = runner
+    return runner

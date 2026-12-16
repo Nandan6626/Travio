@@ -33,42 +33,44 @@ export default function PlaceDrawer({ place, onClose }) {
     error: false,
   });
 
+  const activePlace = place;
+  const activePlaceId = activePlace?.place_id || activePlace?.id || null;
+
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
 
-    if (place) {
+    if (activePlace) {
       if (!dialog.open) {
         dialog.showModal();
       }
     } else if (dialog.open) {
       dialog.close();
     }
-  }, [place]);
+  }, [activePlace]);
 
   useEffect(() => {
-    if (!place?.id) return;
+    if (!activePlaceId) return;
 
     const controller = new AbortController();
-    getPlace(place.id, { signal: controller.signal })
+    getPlace(activePlaceId, { signal: controller.signal })
       .then((data) => {
         if (controller.signal.aborted) return;
-        setDetailState({ placeId: place.id, detail: data, error: false });
+        setDetailState({ placeId: activePlaceId, detail: data, error: false });
       })
       .catch((err) => {
         if (controller.signal.aborted || err?.name === "AbortError") return;
-        setDetailState({ placeId: place.id, detail: null, error: true });
+        setDetailState({ placeId: activePlaceId, detail: null, error: true });
       });
 
     return () => {
       controller.abort();
     };
-  }, [place?.id]);
+  }, [activePlaceId]);
 
-  const activePlace = place;
   const loadedForCurrent =
-    activePlace && detailState.placeId === activePlace.id;
-  const isLoadingDetails = Boolean(activePlace && !loadedForCurrent);
+    Boolean(activePlaceId) && detailState.placeId === activePlaceId;
+  const isLoadingDetails = Boolean(activePlaceId && !loadedForCurrent);
   const details = loadedForCurrent ? detailState.detail : null;
   const detailsError = loadedForCurrent ? detailState.error : false;
 

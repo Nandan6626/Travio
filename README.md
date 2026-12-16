@@ -140,3 +140,40 @@ Page / Component → web/lib/api/* (client.js / server.js → core.js)
 
 - Set `GEOAPIFY_API_KEY` in `backend/.env` (server key for geocoding, place search, and place details — never exposed to `web/`).
 - The browser only receives normalized Travio schemas (`CityOut`, `PlaceOut`, `PlaceSearchOut`, `PlaceDetailOut`) and loads map tiles directly with its separate origin-restricted `NEXT_PUBLIC_GEOAPIFY_MAP_KEY`.
+
+## AI Trip Planning Sessions (`backend/`)
+
+```text
+POST /api/v1/plan/generate → 202 (session_id, PENDING)
+                                 │
+                                 ▼ (background asyncio task)
+                          PlanRunner → Planner (FakePlanner / AiPlanner later)
+                                 │
+                                 ├── NEEDS_INPUT → assistant question → POST /messages → PENDING
+                                 └── READY       → Itinerary snapshot (schema_version=1)
+                                 ▲
+GET /api/v1/plan/sessions/{id} ──┘ (polled by website, Cache-Control: no-store)
+```
+
+- **Statuses**: `PENDING`, `RUNNING`, `NEEDS_INPUT`, `READY`, `FAILED`.
+- **Planner Backends (`PLANNER_BACKEND`)**:
+  - `fake` (default): `FakePlanner` with deterministic offline data for Mysuru, Goa, Jaipur, Munnar, Varanasi, and Hampi (`FAKE_PLANNER_STEP_DELAY_SECONDS=0` in tests).
+  - `ai`: `AiPlanner` (`LangGraph` + OpenAI `OPENAI_MODEL`, default `gpt-6-luna`), Geoapify real places, Open-Meteo forecasts, OSRM road leg durations, and deterministic INR budgeting. Requires both `OPENAI_API_KEY` and `GEOAPIFY_API_KEY` in `backend/.env`; otherwise `POST /api/v1/plan/generate` returns `503`.
+- **No Hallucinated Places**: The LLM only selects stops by `candidate_key` (`c1`...) from Geoapify search results, and `validate_and_route` resolves exact coordinates and `place_id` values in Python.
+- **Road Routes (OSRM)**: `OsrmClient.route()` fetches per-day simplified GeoJSON geometry, road distance (`distance_km`), and drive duration (`duration_min`) once on the backend (throttled 1 req/s, cached 24h, simplified via `app/services/geometry.py`, capped at 500 points) and stores them in `Day.route` inside the plan snapshot so browsers never call OSRM directly (`Routes © OSRM` attribution shown when road routes are present). Older snapshots without `Day.route` render dashed straight-line estimates cleanly.
+- **Estimated Cost per AI Plan**: A typical 2-call plan (`understand` + `build_days`) uses roughly ~1,500–3,000 input tokens and ~800–1,500 output tokens (~USD \$0.0006–\$0.0011, well under ₹0.15 per plan on `gpt-6-luna`).
+- **Note**: `PlanRunner` runs in-process on a single FastAPI server (`--workers 1`), enforcing concurrency limits, timeouts, and stale recovery on startup.
+- **Dev Token Helper**: Run `python scripts/get_dev_token.py` from `backend/` to print a Supabase access token for Swagger UI or curl testing.
+
+## Trips & Applying a Plan (`backend/` + `web/`)
+
+```text
+planning_sessions ──(applied_trip_id)──► trips ◄──── trip_members (OWNER / EDITOR / VIEWER)
+                                           │
+                                           ▼
+                                       trip_days ──► trip_items
+```
+
+- **Apply Flow**: `POST /api/v1/plan/sessions/{id}/apply` copies a `READY` snapshot (and all days, routes, weather, budget, and per-person items) into a new or existing trip in one database transaction. Duplicate applies of the same snapshot version return `409 already_applied`, and overlapping existing days return `409 day_conflict` with `conflicting_days` until confirmed with `replace_days`.
+- **Trips API & Pages**: `/api/v1/trips/*` enforces membership/role checks via `app/services/trips/access.py` (`get_trip_for`), backing `/trips` and `/trips/[tripId]`.
+- **Plan Versions & Chat Edits**: In `READY` state, `POST /api/v1/plan/sessions/{id}/messages` starts a background edit run (`mode="edit"`) that preserves the current snapshot on failure and appends an immutable `planning_versions` row on success (`edit message → runner (edit mode) → new version → website diff → undo`). `GET /versions`, `GET /versions/{n}`, and `POST /undo` power the website's "What changed" banner, stop change badges, undo stack, and **Update trip** re-apply flow.
