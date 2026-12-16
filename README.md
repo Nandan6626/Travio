@@ -59,6 +59,7 @@ Website lint & production build:
 
 ```bash
 cd web
+npm run test
 npm run lint
 npm run build
 ```
@@ -94,3 +95,33 @@ Then start the API (`fastapi dev app/main.py`) and check http://localhost:8000/a
 3. Generate the migration: `alembic revision --autogenerate -m "<short description>"`.
 4. Open and read the generated file in `backend/alembic/versions/` to verify every operation (and add PostgreSQL RLS if creating a new table).
 5. Apply it: `alembic upgrade head`.
+
+## Authentication (Supabase Auth + FastAPI JWT)
+
+Travio uses Supabase Auth (`@supabase/ssr`) on the website and verifies Supabase JWT access tokens on the FastAPI backend:
+
+```text
+Browser → Supabase Auth → Session Cookie → Next.js proxy.js (getClaims)
+                                                │
+                                                ▼ (when API calls are made)
+                               FastAPI /api/v1 (Bearer token) → JWKS Check → profiles row
+```
+
+1. **Website (`web/`)**: Users sign up, log in, or reset their password against Supabase Auth using `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `web/.env.local`. `@supabase/ssr` stores the session in cookies, `web/proxy.js` protects app routes (`/dashboard`, `/plan`, `/trips`, `/explore`, `/saved`, `/profile`, `/onboarding`) via `supabase.auth.getClaims()`, and `auth/callback/route.js` exchanges PKCE codes for sessions.
+2. **Backend (`backend/`)**: Protected endpoints (starting with `GET /api/v1/me` and `PATCH /api/v1/me`) verify the `Authorization: Bearer <token>` JWT in `app/core/security.py` against Supabase's JWKS endpoint (`SUPABASE_URL/auth/v1/.well-known/jwks.json`) with fixed algorithms (`ES256`, `RS256`), audience (`authenticated`), and issuer (`SUPABASE_URL/auth/v1`), then auto-create or load the user's `profiles` row on first request.
+
+## Website-to-Backend API Flow
+
+```text
+Page / Component → web/lib/api/* (client.js / server.js → core.js)
+                     │  Authorization: Bearer <Supabase access token>
+                     ▼
+           FastAPI (/api/v1/*) + RequestIdMiddleware + CORSMiddleware
+                     │
+                     ▼
+           app/api/deps.py (JWKS JWT check + get_current_profile) → PostgreSQL
+```
+
+- All website API calls go through `web/lib/api/` (`core.js` handles base URL, timeouts via `AbortController`, `X-Request-ID` extraction, and `ApiError` mapping).
+- Browser calls (`apiFetch`) read the token from Supabase, retry once on `401` after `refreshSession()`, and redirect to `/login?next=...` if still unauthorized. Server Component calls (`apiFetchServer`, marked `server-only`) verify claims with `getClaims()` before forwarding the token.
+- The backend assigns an `X-Request-ID` to every response, formats `422` validation errors without echoing values, and returns safe `500` responses with `request_id` only.

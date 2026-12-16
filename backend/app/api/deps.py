@@ -1,0 +1,128 @@
+import logging
+import uuid
+from fastapi import Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.security import (
+    AuthConfigError,
+    AuthError,
+    AuthUnavailableError,
+    verify_access_token,
+)
+from app.db.session import get_db
+from app.models.profile import Profile
+
+logger = logging.getLogger(__name__)
+bearer = HTTPBearer(auto_error=False)
+
+
+def _mask_email(email: str | None) -> str:
+    """Mask an email address for safe logging."""
+    if not email or "@" not in email:
+        return "***"
+    local, domain = email.split("@", 1)
+    prefix = local[0] if local else "*"
+    return f"{prefix}***@{domain}"
+
+
+async def get_current_claims(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+) -> dict:
+    """Validate the Bearer JWT from the Authorization header and return claims."""
+    if (
+        credentials is None
+        or credentials.scheme.lower() != "bearer"
+        or not credentials.credentials
+    ):
+        logger.info("Auth rejected: missing or invalid bearer header")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    try:
+        return verify_access_token(credentials.credentials)
+    except AuthConfigError as exc:
+        logger.warning("Auth rejected: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Auth not configured",
+        ) from exc
+    except AuthUnavailableError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Auth temporarily unavailable",
+        ) from exc
+    except AuthError as exc:
+        logger.info("Auth rejected: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from exc
+
+
+async def get_current_profile(
+    claims: dict = Depends(get_current_claims),
+    db: AsyncSession = Depends(get_db),
+) -> Profile:
+    """Load the authenticated user's Profile, creating it on first request."""
+    try:
+        user_id = uuid.UUID(str(claims["sub"]))
+    except (KeyError, ValueError, TypeError) as exc:
+        logger.info("Auth rejected: invalid sub claim")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from exc
+
+    token_email = claims.get("email")
+    result = await db.execute(select(Profile).where(Profile.id == user_id))
+    profile = result.scalar_one_or_none()
+
+    if profile is None:
+        if not token_email or not isinstance(token_email, str):
+            logger.info("Auth rejected: missing email claim for new profile")
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Not authenticated",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+
+        user_meta = claims.get("user_metadata")
+        meta = user_meta if isinstance(user_meta, dict) else {}
+        raw_name = meta.get("full_name") or meta.get("name")
+        display_name = raw_name.strip()[:100] if isinstance(raw_name, str) and raw_name.strip() else None
+        raw_avatar = meta.get("avatar_url")
+        avatar_url = raw_avatar.strip() if isinstance(raw_avatar, str) and raw_avatar.strip() else None
+
+        profile = Profile(
+            id=user_id,
+            email=token_email,
+            display_name=display_name,
+            avatar_url=avatar_url,
+        )
+        db.add(profile)
+        try:
+            await db.commit()
+            await db.refresh(profile)
+            logger.info("Created profile for %s", _mask_email(profile.email))
+        except IntegrityError:
+            await db.rollback()
+            retry = await db.execute(select(Profile).where(Profile.id == user_id))
+            profile = retry.scalar_one_or_none()
+            if profile is None:
+                raise
+        return profile
+
+    if isinstance(token_email, str) and token_email and profile.email != token_email:
+        profile.email = token_email
+        await db.commit()
+        await db.refresh(profile)
+
+    return profile

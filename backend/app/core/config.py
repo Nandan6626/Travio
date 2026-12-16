@@ -12,12 +12,28 @@ class Settings(BaseSettings):
 
     app_name: str = "Travio API"
     environment: str = "development"
-    cors_origins: list[str] = ["http://localhost:3000"]
+    log_level: str = "INFO"
+    cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
 
     database_url: str = DEFAULT_SQLITE_URL
     db_echo: bool = False
     db_pool_size: int = 5
     db_max_overflow: int = 5
+
+    supabase_url: str = ""
+    supabase_jwt_audience: str = "authenticated"
+    supabase_jwt_algorithms: list[str] = ["ES256", "RS256"]
+    supabase_jwt_secret: str = ""  # Legacy HS256 projects only; leave empty otherwise
+
+    @property
+    def jwks_url(self) -> str:
+        base = self.supabase_url.strip().rstrip("/")
+        return f"{base}/auth/v1/.well-known/jwks.json" if base else ""
+
+    @property
+    def issuer(self) -> str:
+        base = self.supabase_url.strip().rstrip("/")
+        return f"{base}/auth/v1" if base else ""
 
     @field_validator("database_url", mode="before")
     @classmethod

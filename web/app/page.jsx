@@ -13,9 +13,17 @@ export default function HomePage() {
           Travio is under construction
         </p>
       </div>
-      <Button href="/styleguide" variant="primary" size="lg">
-        View style guide
-      </Button>
+      <div className="flex flex-wrap gap-3">
+        <Button href="/login" variant="primary" size="lg">
+          Log in
+        </Button>
+        <Button href="/signup" variant="secondary" size="lg">
+          Sign up
+        </Button>
+        <Button href="/styleguide" variant="ghost" size="lg">
+          View style guide
+        </Button>
+      </div>
     </main>
   );
 }

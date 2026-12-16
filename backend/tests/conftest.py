@@ -1,14 +1,28 @@
 from collections.abc import AsyncGenerator
+import time
+from types import SimpleNamespace
+import uuid
+from cryptography.hazmat.primitives.asymmetric import ec
 import httpx
-import pytest
 from httpx import ASGITransport
+import jwt
+import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
 import app.models  # noqa: F401
+from app.core import security
+from app.core.config import get_settings
 from app.db.base import Base
 from app.db.session import get_db
 from app.main import app
+
+TEST_SUPABASE_URL = "https://test.supabase.co"
+TEST_ISSUER = f"{TEST_SUPABASE_URL}/auth/v1"
+TEST_KID = "test-kid"
+
+_TEST_EC_PRIVATE_KEY = ec.generate_private_key(ec.SECP256R1())
+_TEST_EC_PUBLIC_KEY = _TEST_EC_PRIVATE_KEY.public_key()
 
 test_engine = create_async_engine(
     "sqlite+aiosqlite:///:memory:",
@@ -21,6 +35,52 @@ TestSessionLocal = async_sessionmaker(
     expire_on_commit=False,
     class_=AsyncSession,
 )
+
+
+@pytest.fixture(autouse=True)
+def test_auth_environment(monkeypatch: pytest.MonkeyPatch):
+    """Isolate auth settings and JWKS lookup from local .env and network."""
+    monkeypatch.setenv("SUPABASE_URL", TEST_SUPABASE_URL)
+    monkeypatch.setenv("SUPABASE_JWT_SECRET", "")
+    get_settings.cache_clear()
+
+    class StubJWKSClient:
+        def get_signing_key_from_jwt(self, token: str):
+            header = jwt.get_unverified_header(token)
+            if header.get("kid") != TEST_KID:
+                raise jwt.PyJWKClientError("Unknown key id")
+            return SimpleNamespace(key=_TEST_EC_PUBLIC_KEY)
+
+    monkeypatch.setattr(
+        security,
+        "_get_jwks_client",
+        lambda _jwks_url: StubJWKSClient(),
+    )
+    yield
+    get_settings.cache_clear()
+
+
+@pytest.fixture
+def make_token():
+    """Return a factory that builds signed ES256 test JWTs."""
+    def _factory(**overrides) -> str:
+        now = int(time.time())
+        key = overrides.pop("signing_key", _TEST_EC_PRIVATE_KEY)
+        alg = overrides.pop("alg", "ES256")
+        kid = overrides.pop("kid", TEST_KID)
+        payload = {
+            "sub": str(uuid.uuid4()),
+            "email": "traveler@travio.app",
+            "aud": "authenticated",
+            "iss": TEST_ISSUER,
+            "exp": now + 3600,
+            "iat": now,
+        }
+        payload.update(overrides)
+        headers = {"kid": kid} if kid is not None else {}
+        return jwt.encode(payload, key, algorithm=alg, headers=headers)
+
+    return _factory
 
 
 @pytest.fixture
