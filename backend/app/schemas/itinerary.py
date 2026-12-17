@@ -97,6 +97,7 @@ class Stop(BaseModel):
     cost_estimate: float | None = Field(default=None, ge=0)
     cost_kind: Literal["estimated", "verified"] = "estimated"
     notes: str | None = Field(default=None, max_length=500)
+    why: str | None = Field(default=None, max_length=160)
     place_id: str | None = Field(default=None, max_length=600)
 
     @field_validator("start_time")

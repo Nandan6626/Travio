@@ -1,0 +1,380 @@
+[
+  {
+    "iata": "DEL",
+    "name": "Indira Gandhi International Airport",
+    "city": "Delhi",
+    "state": "Delhi",
+    "lat": 28.5562,
+    "lon": 77.1,
+    "keywords": ["new delhi", "ncr", "gurgaon", "noida"]
+  },
+  {
+    "iata": "BOM",
+    "name": "Chhatrapati Shivaji Maharaj International Airport",
+    "city": "Mumbai",
+    "state": "Maharashtra",
+    "lat": 19.0896,
+    "lon": 72.8656,
+    "keywords": ["bombay"]
+  },
+  {
+    "iata": "BLR",
+    "name": "Kempegowda International Airport",
+    "city": "Bengaluru",
+    "state": "Karnataka",
+    "lat": 13.1986,
+    "lon": 77.7066,
+    "keywords": ["bangalore"]
+  },
+  {
+    "iata": "HYD",
+    "name": "Rajiv Gandhi International Airport",
+    "city": "Hyderabad",
+    "state": "Telangana",
+    "lat": 17.2403,
+    "lon": 78.4294,
+    "keywords": ["secunderabad"]
+  },
+  {
+    "iata": "MAA",
+    "name": "Chennai International Airport",
+    "city": "Chennai",
+    "state": "Tamil Nadu",
+    "lat": 12.9941,
+    "lon": 80.1709,
+    "keywords": ["madras", "mahabalipuram", "pondicherry"]
+  },
+  {
+    "iata": "CCU",
+    "name": "Netaji Subhas Chandra Bose International Airport",
+    "city": "Kolkata",
+    "state": "West Bengal",
+    "lat": 22.6547,
+    "lon": 88.4467,
+    "keywords": ["calcutta"]
+  },
+  {
+    "iata": "GOI",
+    "name": "Goa International Airport (Dabolim)",
+    "city": "Goa",
+    "state": "Goa",
+    "lat": 15.3808,
+    "lon": 73.8314,
+    "keywords": ["dabolim", "south goa", "panaji"]
+  },
+  {
+    "iata": "GOX",
+    "name": "Manohar International Airport (Mopa)",
+    "city": "Goa",
+    "state": "Goa",
+    "lat": 15.7367,
+    "lon": 73.8686,
+    "keywords": ["mopa", "north goa", "panaji"]
+  },
+  {
+    "iata": "COK",
+    "name": "Cochin International Airport",
+    "city": "Kochi",
+    "state": "Kerala",
+    "lat": 10.152,
+    "lon": 76.4019,
+    "keywords": ["cochin", "munnar", "alleppey"]
+  },
+  {
+    "iata": "JAI",
+    "name": "Jaipur International Airport",
+    "city": "Jaipur",
+    "state": "Rajasthan",
+    "lat": 26.8242,
+    "lon": 75.8122,
+    "keywords": ["pink city", "ajmer", "pushkar"]
+  },
+  {
+    "iata": "AMD",
+    "name": "Sardar Vallabhbhai Patel International Airport",
+    "city": "Ahmedabad",
+    "state": "Gujarat",
+    "lat": 23.0772,
+    "lon": 72.6347,
+    "keywords": ["gandhinagar"]
+  },
+  {
+    "iata": "PNQ",
+    "name": "Pune Airport",
+    "city": "Pune",
+    "state": "Maharashtra",
+    "lat": 18.5822,
+    "lon": 73.9197,
+    "keywords": ["lonavala", "mahabaleshwar"]
+  },
+  {
+    "iata": "TRV",
+    "name": "Thiruvananthapuram International Airport",
+    "city": "Thiruvananthapuram",
+    "state": "Kerala",
+    "lat": 8.4821,
+    "lon": 76.9201,
+    "keywords": ["trivandrum", "kovalam", "varkala"]
+  },
+  {
+    "iata": "LKO",
+    "name": "Chaudhary Charan Singh International Airport",
+    "city": "Lucknow",
+    "state": "Uttar Pradesh",
+    "lat": 26.7606,
+    "lon": 80.8893,
+    "keywords": ["ayodhya"]
+  },
+  {
+    "iata": "GAU",
+    "name": "Lokpriya Gopinath Bordoloi International Airport",
+    "city": "Guwahati",
+    "state": "Assam",
+    "lat": 26.1061,
+    "lon": 91.5859,
+    "keywords": ["kaziranga", "meghalaya"]
+  },
+  {
+    "iata": "BBI",
+    "name": "Biju Patnaik International Airport",
+    "city": "Bhubaneswar",
+    "state": "Odisha",
+    "lat": 20.2444,
+    "lon": 85.8178,
+    "keywords": ["puri", "konark"]
+  },
+  {
+    "iata": "ATQ",
+    "name": "Sri Guru Ram Dass Jee International Airport",
+    "city": "Amritsar",
+    "state": "Punjab",
+    "lat": 31.7096,
+    "lon": 74.7973,
+    "keywords": ["golden temple"]
+  },
+  {
+    "iata": "SXR",
+    "name": "Srinagar International Airport",
+    "city": "Srinagar",
+    "state": "Jammu and Kashmir",
+    "lat": 33.9871,
+    "lon": 74.7742,
+    "keywords": ["kashmir", "gulmarg", "pahalgam"]
+  },
+  {
+    "iata": "IXC",
+    "name": "Shaheed Bhagat Singh International Airport",
+    "city": "Chandigarh",
+    "state": "Chandigarh",
+    "lat": 30.6735,
+    "lon": 76.7885,
+    "keywords": ["shimla", "kasauli"]
+  },
+  {
+    "iata": "PAT",
+    "name": "Jay Prakash Narayan Airport",
+    "city": "Patna",
+    "state": "Bihar",
+    "lat": 25.5913,
+    "lon": 85.088,
+    "keywords": ["bodh gaya"]
+  },
+  {
+    "iata": "IDR",
+    "name": "Devi Ahilya Bai Holkar Airport",
+    "city": "Indore",
+    "state": "Madhya Pradesh",
+    "lat": 22.7216,
+    "lon": 75.8011,
+    "keywords": ["ujjain", "maheshwar"]
+  },
+  {
+    "iata": "NAG",
+    "name": "Dr. Babasaheb Ambedkar International Airport",
+    "city": "Nagpur",
+    "state": "Maharashtra",
+    "lat": 21.0922,
+    "lon": 79.0472,
+    "keywords": ["tadoba", "pench"]
+  },
+  {
+    "iata": "VNS",
+    "name": "Lal Bahadur Shastri International Airport",
+    "city": "Varanasi",
+    "state": "Uttar Pradesh",
+    "lat": 25.4524,
+    "lon": 82.8593,
+    "keywords": ["banaras", "kashi"]
+  },
+  {
+    "iata": "IXB",
+    "name": "Bagdogra Airport",
+    "city": "Siliguri",
+    "state": "West Bengal",
+    "lat": 26.6812,
+    "lon": 88.3286,
+    "keywords": ["darjeeling", "gangtok", "sikkim", "kalimpong"]
+  },
+  {
+    "iata": "IXL",
+    "name": "Kushok Bakula Rimpochee Airport",
+    "city": "Leh",
+    "state": "Ladakh",
+    "lat": 34.1359,
+    "lon": 77.5465,
+    "keywords": ["ladakh", "pangong", "nubra"]
+  },
+  {
+    "iata": "UDR",
+    "name": "Maharana Pratap Airport",
+    "city": "Udaipur",
+    "state": "Rajasthan",
+    "lat": 24.6177,
+    "lon": 73.8961,
+    "keywords": ["mount abu"]
+  },
+  {
+    "iata": "JDH",
+    "name": "Jodhpur Airport",
+    "city": "Jodhpur",
+    "state": "Rajasthan",
+    "lat": 26.2511,
+    "lon": 73.0489,
+    "keywords": ["blue city"]
+  },
+  {
+    "iata": "JLR",
+    "name": "Jaisalmer Airport",
+    "city": "Jaisalmer",
+    "state": "Rajasthan",
+    "lat": 26.8887,
+    "lon": 70.865,
+    "keywords": ["thar", "golden city"]
+  },
+  {
+    "iata": "DED",
+    "name": "Jolly Grant Airport",
+    "city": "Dehradun",
+    "state": "Uttarakhand",
+    "lat": 30.1897,
+    "lon": 78.1803,
+    "keywords": ["rishikesh", "haridwar", "mussoorie"]
+  },
+  {
+    "iata": "MYQ",
+    "name": "Mysuru Airport",
+    "city": "Mysuru",
+    "state": "Karnataka",
+    "lat": 12.23,
+    "lon": 76.6497,
+    "keywords": ["mysore", "coorg", "kabini"]
+  },
+  {
+    "iata": "CNN",
+    "name": "Kannur International Airport",
+    "city": "Kannur",
+    "state": "Kerala",
+    "lat": 11.9186,
+    "lon": 75.5472,
+    "keywords": ["coorg", "kodagu", "madikeri", "wayanad"]
+  },
+  {
+    "iata": "IXE",
+    "name": "Mangaluru International Airport",
+    "city": "Mangaluru",
+    "state": "Karnataka",
+    "lat": 12.9613,
+    "lon": 74.8901,
+    "keywords": ["mangalore", "udupi", "chikmagalur", "coorg"]
+  },
+  {
+    "iata": "CCJ",
+    "name": "Calicut International Airport",
+    "city": "Kozhikode",
+    "state": "Kerala",
+    "lat": 11.1368,
+    "lon": 75.9553,
+    "keywords": ["calicut", "wayanad"]
+  },
+  {
+    "iata": "CJB",
+    "name": "Coimbatore International Airport",
+    "city": "Coimbatore",
+    "state": "Tamil Nadu",
+    "lat": 11.03,
+    "lon": 77.0434,
+    "keywords": ["ooty", "coonoor", "nilgiris"]
+  },
+  {
+    "iata": "IXM",
+    "name": "Madurai Airport",
+    "city": "Madurai",
+    "state": "Tamil Nadu",
+    "lat": 9.8345,
+    "lon": 78.0934,
+    "keywords": ["rameswaram", "kodaikanal"]
+  },
+  {
+    "iata": "TRZ",
+    "name": "Tiruchirappalli International Airport",
+    "city": "Tiruchirappalli",
+    "state": "Tamil Nadu",
+    "lat": 10.7654,
+    "lon": 78.7097,
+    "keywords": ["trichy", "thanjavur"]
+  },
+  {
+    "iata": "IXZ",
+    "name": "Veer Savarkar International Airport",
+    "city": "Port Blair",
+    "state": "Andaman and Nicobar Islands",
+    "lat": 11.6412,
+    "lon": 92.7297,
+    "keywords": ["andaman", "havelock", "neil island"]
+  },
+  {
+    "iata": "VTZ",
+    "name": "Visakhapatnam International Airport",
+    "city": "Visakhapatnam",
+    "state": "Andhra Pradesh",
+    "lat": 17.7212,
+    "lon": 83.2245,
+    "keywords": ["vizag", "araku"]
+  },
+  {
+    "iata": "IXJ",
+    "name": "Jammu Airport",
+    "city": "Jammu",
+    "state": "Jammu and Kashmir",
+    "lat": 32.6891,
+    "lon": 74.8374,
+    "keywords": ["katra", "vaishno devi"]
+  },
+  {
+    "iata": "BHO",
+    "name": "Raja Bhoj Airport",
+    "city": "Bhopal",
+    "state": "Madhya Pradesh",
+    "lat": 23.2875,
+    "lon": 77.3374,
+    "keywords": ["sanchi", "bhimbetka"]
+  },
+  {
+    "iata": "HBX",
+    "name": "Hubballi Airport",
+    "city": "Hubballi",
+    "state": "Karnataka",
+    "lat": 15.3617,
+    "lon": 75.0849,
+    "keywords": ["hubli", "hampi", "gokarna", "badami"]
+  },
+  {
+    "iata": "SHL",
+    "name": "Shillong Airport",
+    "city": "Shillong",
+    "state": "Meghalaya",
+    "lat": 25.7036,
+    "lon": 91.9787,
+    "keywords": ["cherrapunji", "dawki"]
+  }
+]

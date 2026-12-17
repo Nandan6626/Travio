@@ -1,0 +1,262 @@
+import uuid
+import pytest
+
+from app.core.config import get_settings
+
+
+def _auth_headers(
+    make_token,
+    user_id: str | None = None,
+    email: str = "traveler@travio.app",
+) -> dict[str, str]:
+    sub = user_id or str(uuid.uuid4())
+    token = make_token(sub=sub, email=email)
+    return {"Authorization": f"Bearer {token}"}
+
+
+SHARED_KEY_FIXTURES = [
+    (
+        {
+            "place_id": "51a943c323a42a534059d17347f53c9c2840f00101f901a7df250000000000c00208",
+            "name": "Viva Panjim",
+            "category": "food",
+            "lat": 15.4963,
+            "lon": 73.8299,
+            "city": "Goa",
+        },
+        "geo:51a943c323a42a534059d17347f53c9c2840f00101f901a7df250000000000c00208",
+    ),
+    (
+        {
+            "place_id": None,
+            "name": "Chapora Fort",
+            "category": "sights",
+            "lat": 15.6063,
+            "lon": 73.7367,
+            "city": "Goa",
+        },
+        "pt:15.60630,73.73670:chapora fort",
+    ),
+    (
+        {
+            "place_id": "",
+            "name": "  Sri Chamundeshwari Temple Hilltop Complex  ",
+            "category": "temples",
+            "lat": 12.272456,
+            "lon": 76.673,
+            "city": "Mysuru",
+        },
+        "pt:12.27246,76.67300:sri chamundeshwari temple hill",
+    ),
+]
+
+
+async def test_saved_places_require_auth(client):
+    sid = uuid.uuid4()
+    responses = [
+        await client.get("/api/v1/me/saved-places"),
+        await client.post(
+            "/api/v1/me/saved-places",
+            json={"name": "Fort", "category": "sights", "lat": 15.5, "lon": 73.7},
+        ),
+        await client.patch(f"/api/v1/me/saved-places/{sid}", json={"note": "Hi"}),
+        await client.delete(f"/api/v1/me/saved-places/{sid}"),
+        await client.delete("/api/v1/me/saved-places", params={"place_key": "pt:15.50000,73.70000:fort"}),
+        await client.get("/api/v1/me/saved-places/collections"),
+        await client.post("/api/v1/me/saved-places/lookup", json={"place_keys": ["k1"]}),
+    ]
+    for resp in responses:
+        assert resp.status_code == 401
+
+
+@pytest.mark.parametrize("payload,expected_key", SHARED_KEY_FIXTURES)
+async def test_shared_place_key_fixtures_and_save_upsert(client, make_token, payload, expected_key):
+    headers = _auth_headers(make_token)
+
+    r1 = await client.post("/api/v1/me/saved-places", headers=headers, json=payload)
+    assert r1.status_code == 201
+    created = r1.json()
+    assert created["place_key"] == expected_key
+    assert created["name"] == payload["name"].strip()
+
+    # Re-saving same place_key updates collection/note cleanly with 200
+    r2 = await client.post(
+        "/api/v1/me/saved-places",
+        headers=headers,
+        json={**payload, "collection": "Must try", "note": "Sunset visit"},
+    )
+    assert r2.status_code == 200
+    updated = r2.json()
+    assert updated["id"] == created["id"]
+    assert updated["place_key"] == expected_key
+    assert updated["collection"] == "Must try"
+    assert updated["note"] == "Sunset visit"
+
+
+async def test_saved_places_crud_filters_collections_and_lookup_isolation(client, make_token):
+    h_a = _auth_headers(make_token, user_id=str(uuid.uuid4()), email="a@travio.app")
+    h_b = _auth_headers(make_token, user_id=str(uuid.uuid4()), email="b@travio.app")
+
+    p1 = {
+        "place_id": "g1",
+        "name": "Mylari",
+        "category": "food",
+        "lat": 12.302,
+        "lon": 76.663,
+        "city": "Mysuru",
+        "collection": "Food",
+        "note": "Go early",
+    }
+    p2 = {
+        "place_id": None,
+        "name": "Mysuru Palace",
+        "category": "sights",
+        "lat": 12.3051,
+        "lon": 76.6552,
+        "city": "Mysuru",
+        "collection": "Heritage",
+    }
+    p3 = {
+        "place_id": "g3",
+        "name": "Palolem Beach",
+        "category": "nature",
+        "lat": 15.01,
+        "lon": 74.023,
+        "city": "Goa",
+        "collection": "Food",
+    }
+
+    r1 = await client.post("/api/v1/me/saved-places", headers=h_a, json=p1)
+    r2 = await client.post("/api/v1/me/saved-places", headers=h_a, json=p2)
+    r3 = await client.post("/api/v1/me/saved-places", headers=h_a, json=p3)
+    assert r1.status_code == 201
+    assert r2.status_code == 201
+    assert r3.status_code == 201
+    id1, id2 = r1.json()["id"], r2.json()["id"]
+    key1, key2 = r1.json()["place_key"], r2.json()["place_key"]
+
+    # Collections for A
+    cols = (await client.get("/api/v1/me/saved-places/collections", headers=h_a)).json()
+    assert cols["all"] == 3
+    assert cols["collections"] == [
+        {"name": "Food", "count": 2},
+        {"name": "Heritage", "count": 1},
+    ]
+
+    # User B has 0 saved places and cannot touch A's
+    cols_b = (await client.get("/api/v1/me/saved-places/collections", headers=h_b)).json()
+    assert cols_b == {"collections": [], "all": 0}
+    assert (await client.patch(f"/api/v1/me/saved-places/{id1}", headers=h_b, json={"note": "x"})).status_code == 404
+    assert (await client.delete(f"/api/v1/me/saved-places/{id1}", headers=h_b)).status_code == 404
+
+    # Lookup isolation
+    lookup_a = (
+        await client.post(
+            "/api/v1/me/saved-places/lookup",
+            headers=h_a,
+            json={"place_keys": [key1, key2, "geo:missing"]},
+        )
+    ).json()
+    assert lookup_a["saved"] == {key1: id1, key2: id2}
+
+    lookup_b = (
+        await client.post(
+            "/api/v1/me/saved-places/lookup",
+            headers=h_b,
+            json={"place_keys": [key1, key2]},
+        )
+    ).json()
+    assert lookup_b["saved"] == {}
+
+    # Filters + pagination
+    mysuru_food = (
+        await client.get(
+            "/api/v1/me/saved-places",
+            headers=h_a,
+            params={"city": "mysuru", "category": "food"},
+        )
+    ).json()
+    assert len(mysuru_food["items"]) == 1
+    assert mysuru_food["items"][0]["name"] == "Mylari"
+
+    page1 = (
+        await client.get("/api/v1/me/saved-places", headers=h_a, params={"limit": 2, "offset": 0})
+    ).json()
+    assert len(page1["items"]) == 2
+    assert page1["has_more"] is True
+
+    # PATCH update & clear collection
+    patched = (
+        await client.patch(
+            f"/api/v1/me/saved-places/{id2}",
+            headers=h_a,
+            json={"collection": None, "note": "Evening lights"},
+        )
+    )
+    assert patched.status_code == 200
+    assert patched.json()["collection"] is None
+    assert patched.json()["note"] == "Evening lights"
+
+    # Delete by place_key and by id
+    assert (
+        await client.delete(
+            "/api/v1/me/saved-places",
+            headers=h_a,
+            params={"place_key": key1},
+        )
+    ).status_code == 204
+    assert (await client.delete(f"/api/v1/me/saved-places/{id2}", headers=h_a)).status_code == 204
+    assert (await client.delete(f"/api/v1/me/saved-places/{id2}", headers=h_a)).status_code == 404
+
+
+async def test_saved_places_validation_and_max_limit(client, make_token, monkeypatch):
+    monkeypatch.setenv("MAX_SAVED_PLACES_PER_USER", "3")
+    get_settings.cache_clear()
+    headers = _auth_headers(make_token)
+
+    # Validation errors -> 422
+    bad_payloads = [
+        {"name": "   ", "category": "sights", "lat": 15.0, "lon": 73.0},
+        {"name": "X", "category": "sights", "lat": 120.0, "lon": 73.0},
+        {"name": "X", "category": "invalid_cat", "lat": 15.0, "lon": 73.0},
+    ]
+    for payload in bad_payloads:
+        assert (await client.post("/api/v1/me/saved-places", headers=headers, json=payload)).status_code == 422
+
+    resp_empty_lookup = await client.post(
+        "/api/v1/me/saved-places/lookup", headers=headers, json={"place_keys": []}
+    )
+    assert resp_empty_lookup.status_code == 200
+    assert resp_empty_lookup.json() == {"saved": {}}
+    assert (
+        await client.post(
+            "/api/v1/me/saved-places/lookup",
+            headers=headers,
+            json={"place_keys": [f"k{i}" for i in range(201)]},
+        )
+    ).status_code == 422
+
+    # Save 3 distinct places, 4th blocked with 409 too_many_saved, upsert on existing works
+    for idx in range(3):
+        resp = await client.post(
+            "/api/v1/me/saved-places",
+            headers=headers,
+            json={"name": f"Place {idx}", "category": "sights", "lat": 15.0 + idx * 0.01, "lon": 73.8},
+        )
+        assert resp.status_code == 201
+
+    resp_fourth = await client.post(
+        "/api/v1/me/saved-places",
+        headers=headers,
+        json={"name": "Place 3", "category": "sights", "lat": 15.05, "lon": 73.8},
+    )
+    assert resp_fourth.status_code == 409
+    assert resp_fourth.json()["code"] == "too_many_saved"
+
+    resp_upsert = await client.post(
+        "/api/v1/me/saved-places",
+        headers=headers,
+        json={"name": "Place 0", "category": "sights", "lat": 15.0, "lon": 73.8, "note": "Still ok"},
+    )
+    assert resp_upsert.status_code == 200
+    assert resp_upsert.json()["note"] == "Still ok"

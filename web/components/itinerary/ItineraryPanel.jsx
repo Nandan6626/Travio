@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { useSavedPlaces } from "@/components/saved/useSavedPlaces";
 import BudgetSection from "@/components/itinerary/BudgetSection";
 import DayCard from "@/components/itinerary/DayCard";
 import DayChips from "@/components/itinerary/DayChips";
@@ -16,6 +17,8 @@ export default function ItineraryPanel({
   status,
   snapshot,
   snapshotVersion = 0,
+  plannedFor = null,
+  changeStyleHref = "",
   isUpdating = false,
   banner = null,
   stopChanges = null,
@@ -28,6 +31,15 @@ export default function ItineraryPanel({
   const scrollContainerRef = useRef(null);
   const dayCardRefs = useRef(new Map());
   const prevVersionRef = useRef(snapshotVersion);
+  const allStops = useMemo(
+    () =>
+      (Array.isArray(snapshot?.days) ? snapshot.days : []).flatMap((d) =>
+        Array.isArray(d?.stops) ? d.stops : []
+      ),
+    [snapshot]
+  );
+  const savedLookup = useSavedPlaces(allStops);
+  const destinationCity = snapshot?.destination?.name || "";
 
   useEffect(() => {
     if (
@@ -113,7 +125,11 @@ export default function ItineraryPanel({
       >
         {banner}
 
-        <TripHeader snapshot={snapshot} />
+        <TripHeader
+          snapshot={snapshot}
+          plannedFor={plannedFor}
+          changeStyleHref={changeStyleHref}
+        />
 
         <DayChips
           days={days}
@@ -132,6 +148,8 @@ export default function ItineraryPanel({
                 key={dayItem.day}
                 day={dayItem}
                 currency={currency}
+                city={destinationCity}
+                savedLookup={savedLookup}
                 collapsed={isCollapsed}
                 onExpandDay={() => handleChipSelect(null)}
                 highlightedStopId={highlightedStopId}

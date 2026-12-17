@@ -15,6 +15,7 @@ from app.schemas.itinerary import (
     validate_itinerary,
 )
 from app.services.osrm import haversine_km
+from app.services.saved_places import filter_saved_places_for_city, wants_saved_places
 from app.services.planning.base import (
     PLAN_STEPS,
     NeedsInput,
@@ -24,6 +25,11 @@ from app.services.planning.base import (
     PlannerError,
     ProgressReporter,
     Ready,
+)
+from app.services.travel_profile import (
+    describe as describe_travel_profile,
+    map_interests_to_categories,
+    sanitize_why,
 )
 
 _DAYS_RE = re.compile(r"\b(\d+)\s*(?:day|days|night|nights)\b", re.IGNORECASE)
@@ -41,6 +47,8 @@ class _SamplePlace:
     lon: float
     cost: float
     notes: str
+    place_id: str | None = None
+    is_saved: bool = False
 
 
 @dataclass(frozen=True)
@@ -81,6 +89,9 @@ _CITIES: dict[str, _SampleCity] = {
             _SamplePlace("Gufha Restaurant", "food", 12.3130, 76.6462, 650.0, "Family-friendly themed dining spot."),
             _SamplePlace("Cauvery Arts Emporium", "shopping", 12.3092, 76.6538, 800.0, "Sandalwood crafts and Mysuru silk."),
             _SamplePlace("Ranganathittu Bird Sanctuary", "nature", 12.4244, 76.6566, 150.0, "Riverboat birdwatching near Srirangapatna."),
+            _SamplePlace("Kukkarahalli Lake", "nature", 12.3113, 76.6345, 0.0, "Peaceful lakeside walking path."),
+            _SamplePlace("Folklore Museum Mysuru", "sights", 12.3139, 76.6285, 40.0, "Karnataka folk art and puppets."),
+            _SamplePlace("Mylari Refreshments", "food", 12.3025, 76.6640, 200.0, "Quick South Indian snacks and coffee."),
             _SamplePlace("Royal Orchid Metropole", "stays", 12.3130, 76.6420, 4200.0, "Heritage stay with central courtyard."),
         ),
     ),
@@ -108,6 +119,11 @@ _CITIES: dict[str, _SampleCity] = {
             _SamplePlace("Se Cathedral", "temples", 15.5037, 73.9122, 0.0, "Historic cathedral in Old Goa."),
             _SamplePlace("Mapusa Friday Market", "shopping", 15.5914, 73.8090, 400.0, "Local cashews, pickles, and pottery."),
             _SamplePlace("Baga Beach", "nature", 15.5553, 73.7517, 0.0, "Lively northern beach stretch."),
+            _SamplePlace("Reis Magos Fort", "sights", 15.4991, 73.8087, 50.0, "Restored 16th-century riverside fort."),
+            _SamplePlace("Aguada Jail Museum", "sights", 15.4918, 73.7760, 100.0, "Coastal heritage complex and gallery."),
+            _SamplePlace("Mum's Kitchen", "food", 15.4975, 73.8211, 850.0, "Traditional home-style Goan platters."),
+            _SamplePlace("Vinayak Family Restaurant", "food", 15.5880, 73.7810, 600.0, "Classic coastal Goan thalis in Assagao."),
+            _SamplePlace("Miramar Beach Promenade", "nature", 15.4820, 73.8074, 0.0, "Breezy sunset walk near Panaji."),
             _SamplePlace("Panjim Inn", "stays", 15.4960, 73.8300, 3800.0, "Heritage mansion hotel in Fontainhas."),
         ),
     ),
@@ -216,6 +232,9 @@ _CITIES: dict[str, _SampleCity] = {
             _SamplePlace("Hampi Bazaar Craft Stalls", "shopping", 15.3348, 76.4607, 400.0, "Lambani embroidery and stone crafts."),
             _SamplePlace("Mahanavami Dibba", "sights", 15.3145, 76.4712, 0.0, "Stepped ceremonial stone platform."),
             _SamplePlace("Chillout Bamboo Cafe", "food", 15.3360, 76.4600, 350.0, "Light cafe plates and fresh coffee."),
+            _SamplePlace("Achyutaraya Temple", "temples", 15.3369, 76.4715, 0.0, "Secluded granite temple courtyard."),
+            _SamplePlace("Anjanadri Hill Viewpoint", "nature", 15.3712, 76.4331, 0.0, "Hilltop sunset view across boulder ridges."),
+            _SamplePlace("Tungabhadra Dam Park", "nature", 15.2636, 76.3338, 50.0, "Evening reservoir promenade."),
             _SamplePlace("Heritage Resort Hampi", "stays", 15.2768, 76.4337, 3900.0, "Quiet cottages close to the ruins."),
         ),
     ),
@@ -231,19 +250,93 @@ _CITY_ALIASES = {
     "hampi": "hampi",
 }
 
-_STOP_TIMES = ("09:00", "11:00", "15:00", "17:30")
+_STOP_TIMES = ("09:00", "10:45", "13:30", "15:30", "17:30", "19:15")
+_LATE_STOP_TIMES = ("09:30", "11:15", "14:00", "15:45", "17:30", "19:15")
 
 
-def _meal_time_for_order(order: int, used_times: set[str]) -> str:
-    if order == 1 and "08:30" not in used_times:
-        return "08:30"
+def _detect_prompt_pace(text: str) -> str | None:
+    if re.search(r"\b(?:packed|fast|intense|busy|whirlwind)\b", text, re.IGNORECASE):
+        return "packed"
+    if re.search(r"\b(?:relaxed|slow|chill|unhurried)\b", text, re.IGNORECASE):
+        return "relaxed"
+    if re.search(r"\bbalanced\b", text, re.IGNORECASE):
+        return "balanced"
+    return None
+
+
+def _detect_prompt_budget(text: str) -> str | None:
+    if re.search(r"\b(?:budget|cheap|backpacker|shoestring)\b", text, re.IGNORECASE):
+        return "budget"
+    if re.search(r"\b(?:premium|luxury|luxurious|upscale)\b", text, re.IGNORECASE):
+        return "premium"
+    return None
+
+
+def _pick_non_meal_time(used_times: set[str], avoid_early: bool) -> str:
+    candidates = _LATE_STOP_TIMES if avoid_early else _STOP_TIMES
+    for slot in candidates:
+        if slot not in used_times:
+            return slot
+    return "18:30"
+
+
+def _meal_time_for_order(order: int, used_times: set[str], *, avoid_early: bool = False) -> str:
+    morning = "09:30" if avoid_early else "08:30"
+    if order == 1 and morning not in used_times:
+        return morning
     if order in (2, 3) and "13:00" not in used_times:
         return "13:00"
     if "19:30" not in used_times:
         return "19:30"
     if "13:00" not in used_times:
         return "13:00"
-    return "08:30"
+    if morning not in used_times:
+        return morning
+    if "20:15" not in used_times:
+        return "20:15"
+    return "13:45"
+
+
+_FOOD_PREF_NOTE = {
+    "vegetarian": "Vegetarian options available.",
+    "vegan": "Vegan-friendly choices available.",
+    "jain": "Jain-friendly options on request.",
+    "non_veg_lover": "Known for local non-veg specialties.",
+}
+
+
+def _why_for_sample(
+    sample: _SamplePlace,
+    *,
+    interests: list[str],
+    pref_cats: list[str],
+    pace: str,
+    food_pref: str,
+    travel_with: str,
+) -> str:
+    if sample.category == "food":
+        if food_pref == "vegetarian":
+            return sanitize_why("Fits your food interest · Vegetarian options available") or "Great local food stop"
+        if food_pref == "vegan":
+            return sanitize_why("Fits your food interest · Vegan-friendly choices") or "Great local food stop"
+        if food_pref == "jain":
+            return sanitize_why("Fits your food interest · Jain-friendly options") or "Great local food stop"
+        if "food" in interests or "nightlife" in interests:
+            return "Fits your love of local food"
+        return "Well-rated meal break along your route"
+
+    if sample.category in pref_cats:
+        if "culture" in interests and sample.category in {"sights", "temples"}:
+            return "Fits your culture & heritage interest"
+        return f"Fits your love of {sample.category}"
+
+    if pace == "relaxed":
+        return "Easy pace: unhurried visit"
+    if pace == "packed":
+        return "Matches your packed sightseeing schedule"
+    if travel_with == "kids":
+        return "Kid-friendly daytime stop"
+    return f"Well suited for a {travel_with} trip"
 
 
 def _detect_city(text: str) -> _SampleCity | None:
@@ -413,36 +506,173 @@ class FakePlanner(Planner):
             if self.step_delay_seconds > 0:
                 await asyncio.sleep(self.step_delay_seconds)
 
-        stops_per_day = 4 if num_days <= 2 else 3
-        place_idx = 0
+        tp = request.travel_profile
+        prompt_pace = _detect_prompt_pace(full_text)
+        prompt_budget = _detect_prompt_budget(full_text)
+
+        effective_pace = prompt_pace or (str(tp.get("pace")).lower() if tp else None)
+        effective_budget = prompt_budget or (str(tp.get("budget_level")).lower() if tp else "mid")
+        if effective_budget not in {"budget", "mid", "premium"}:
+            effective_budget = "mid"
+
+        interests = [str(i).lower() for i in (tp.get("interests") or [])] if tp else []
+        pref_cats = map_interests_to_categories(interests) if interests else []
+        food_pref = str(tp.get("food_pref") or "any").lower() if tp else "any"
+        travel_with = str(tp.get("travel_with") or "friends").lower() if tp else "friends"
+        avoid_list = [str(a).lower() for a in (tp.get("avoid") or [])] if tp else []
+        avoid_early = "early_mornings" in avoid_list
+        prefer_cluster = ("long_walks" in avoid_list) or ("long_drives" in avoid_list)
+
+        non_stay_places = [p for p in city.places if p.category != "stays"]
+
+        include_saved = request.saved_places is not None or wants_saved_places(full_text)
+        matched_saved = (
+            filter_saved_places_for_city(
+                request.saved_places,
+                city.name,
+                city.lat,
+                city.lon,
+                max_items=20,
+            )
+            if include_saved
+            else []
+        )
+        saved_samples: list[_SamplePlace] = []
+        saved_names_lower: set[str] = set()
+        for sp in matched_saved:
+            cat = str(sp.get("category") or "sights")
+            if cat == "stays":
+                continue
+            name_clean = str(sp.get("name") or "").strip()
+            if not name_clean:
+                continue
+            norm = name_clean.lower()
+            if norm in saved_names_lower:
+                continue
+            saved_names_lower.add(norm)
+            default_cost = 300.0 if cat == "food" else 200.0
+            saved_note = str(sp.get("note") or sp.get("address") or "Your saved place.").strip()
+            saved_samples.append(
+                _SamplePlace(
+                    name=name_clean,
+                    category=cat,
+                    lat=float(sp["lat"]),
+                    lon=float(sp["lon"]),
+                    cost=default_cost,
+                    notes=saved_note,
+                    place_id=sp.get("place_id"),
+                    is_saved=True,
+                )
+            )
+        deduped_city_places = [
+            p for p in non_stay_places if p.name.strip().lower() not in saved_names_lower
+        ]
+
+        if effective_pace == "relaxed":
+            stops_per_day = 3 if num_days == 1 else 2
+        elif effective_pace == "balanced":
+            stops_per_day = 4 if num_days <= 2 else 3
+        elif effective_pace == "packed":
+            stops_per_day = min(5, max(5, len(non_stay_places) // num_days))
+            stops_per_day = min(stops_per_day, len(non_stay_places) // num_days)
+        else:
+            stops_per_day = 4 if num_days <= 2 else 3
+
+        cost_mult = {"budget": 0.6, "mid": 1.0, "premium": 1.8}[effective_budget]
         days: list[Day] = []
 
-        stay_total = float(max(num_days - 1, 1) * 3500)
-        food_total = float(num_days * travelers * 800)
+        stay_total = round(float(max(num_days - 1, 1) * 3500) * cost_mult, 2)
+        food_total = round(float(num_days * travelers * 800) * cost_mult, 2)
         activities_per_person_sum = 0.0
-        transport_total = float(num_days * 400 * travelers)
+        transport_total = round(float(num_days * 400 * travelers) * cost_mult, 2)
 
+        if tp is not None or prompt_pace is not None:
+            likes_food = ("food" in interests) or ("nightlife" in interests)
+            max_food_stops = (num_days * 2) if likes_food else max(1, num_days - 1)
+
+            def _sort_key(item: tuple[int, _SamplePlace]) -> tuple[int, float, int]:
+                orig_idx, place = item
+                if place.category in pref_cats:
+                    cat_rank = pref_cats.index(place.category)
+                else:
+                    cat_rank = len(pref_cats) + 1
+                dist = (
+                    haversine_km((city.lat, city.lon), (place.lat, place.lon))
+                    if prefer_cluster
+                    else 0.0
+                )
+                return (cat_rank, dist, orig_idx)
+
+            ranked = [p for _, p in sorted(enumerate(deduped_city_places), key=_sort_key)]
+            needed = num_days * stops_per_day
+            chosen_pool: list[_SamplePlace] = list(saved_samples[:needed])
+            food_picked = sum(1 for p in chosen_pool if p.category == "food")
+            remainder: list[_SamplePlace] = []
+            for cand in ranked:
+                if len(chosen_pool) >= needed:
+                    break
+                if cand.category == "food" and food_picked >= max_food_stops:
+                    remainder.append(cand)
+                    continue
+                chosen_pool.append(cand)
+                if cand.category == "food":
+                    food_picked += 1
+            for cand in remainder:
+                if len(chosen_pool) >= needed:
+                    break
+                chosen_pool.append(cand)
+        else:
+            chosen_pool = [*saved_samples, *deduped_city_places]
+
+        place_idx = 0
         for day_num in range(1, num_days + 1):
-            raw_stops: list[tuple[str, _SamplePlace, float]] = []
-            used_meal_times: set[str] = set()
-            for order in range(1, stops_per_day + 1):
-                sample = city.places[place_idx]
-                place_idx += 1
+            day_candidates: list[_SamplePlace] = []
+            for _ in range(stops_per_day):
+                if place_idx < len(chosen_pool):
+                    day_candidates.append(chosen_pool[place_idx])
+                    place_idx += 1
 
-                stop_cost = float(sample.cost)
+            raw_stops: list[tuple[str, _SamplePlace, float]] = []
+            used_times: set[str] = set()
+            for order, sample in enumerate(day_candidates, start=1):
+                stop_cost = round(float(sample.cost) * cost_mult, 2)
                 activities_per_person_sum += stop_cost
 
                 if sample.category == "food":
-                    start_time = _meal_time_for_order(order, used_meal_times)
-                    used_meal_times.add(start_time)
+                    start_time = _meal_time_for_order(
+                        order, used_times, avoid_early=avoid_early
+                    )
                 else:
-                    start_time = _STOP_TIMES[order - 1]
+                    start_time = _pick_non_meal_time(used_times, avoid_early=avoid_early)
+                used_times.add(start_time)
                 raw_stops.append((start_time, sample, stop_cost))
 
             raw_stops.sort(key=lambda item: item[0])
             day_stops: list[Stop] = []
             for order, (start_time, sample, stop_cost) in enumerate(raw_stops, start=1):
                 travel_min = None if order == 1 else (15 + ((day_num + order) % 4) * 5)
+                notes = sample.notes
+                if sample.category == "food" and food_pref in _FOOD_PREF_NOTE:
+                    notes = f"{sample.notes} {_FOOD_PREF_NOTE[food_pref]}".strip()
+                elif "crowds" in avoid_list and sample.category in {"sights", "shopping"}:
+                    notes = f"{sample.notes} Less busy outside peak hours.".strip()
+                elif "spicy_food" in avoid_list and sample.category == "food":
+                    notes = f"{notes} Ask for mild spice.".strip()
+
+                if sample.is_saved:
+                    why_text = "You saved this place"
+                elif tp is not None:
+                    why_text = _why_for_sample(
+                        sample,
+                        interests=interests,
+                        pref_cats=pref_cats,
+                        pace=effective_pace or "balanced",
+                        food_pref=food_pref,
+                        travel_with=travel_with,
+                    )
+                else:
+                    why_text = None
+
                 day_stops.append(
                     Stop(
                         id=f"d{day_num}s{order}",
@@ -456,8 +686,9 @@ class FakePlanner(Planner):
                         travel_from_prev_min=travel_min,
                         cost_estimate=stop_cost,
                         cost_kind="estimated",
-                        notes=sample.notes,
-                        place_id=None,
+                        notes=notes[:500],
+                        why=why_text,
+                        place_id=sample.place_id,
                     )
                 )
 
@@ -507,6 +738,34 @@ class FakePlanner(Planner):
         )
         per_person = round(total_estimate / travelers, 2)
 
+        assumptions_list: list[str] = []
+        if tp is not None:
+            assumptions_list.append(f"Planned for: {describe_travel_profile(tp)}")
+            if prompt_pace and prompt_pace != tp.get("pace"):
+                assumptions_list.append(
+                    f"Used your travel style with {prompt_pace} pace from your prompt."
+                )
+            else:
+                assumptions_list.append(
+                    f"Used your travel style: {effective_pace or 'balanced'} pace."
+                )
+        else:
+            assumptions_list.append("Test mode: sample data, not real AI planning.")
+        if include_saved and not matched_saved:
+            assumptions_list.append(f"You have no saved places in {city.name} yet.")
+
+        warnings_list: list[str] = []
+        if saved_samples:
+            used_saved_count = sum(
+                1
+                for day in days
+                for stop in day.stops
+                if stop.why == "You saved this place"
+            )
+            days_had_room = any(len(day.stops) < stops_per_day for day in days)
+            if used_saved_count < len(saved_samples) / 2.0 and days_had_room:
+                warnings_list.append("Some of your saved places didn't fit this plan.")
+
         itinerary = Itinerary(
             schema_version=1,
             title=f"{num_days}-day trip to {city.name}",
@@ -531,11 +790,11 @@ class FakePlanner(Planner):
                     activities=activities_total,
                     other=other_total,
                 ),
-                note="Estimated mid-range costs in INR.",
+                note=f"Estimated {effective_budget} costs in INR.",
             ),
             days=days,
-            warnings=[],
-            assumptions=["Test mode: sample data, not real AI planning."],
+            warnings=warnings_list,
+            assumptions=assumptions_list,
         )
 
         validated = validate_itinerary(itinerary)
@@ -686,7 +945,33 @@ class FakePlanner(Planner):
             city = _detect_city(current.destination.name)
             existing_names = {s.name.lower() for d in days for s in d.stops}
             sample: _SamplePlace | None = None
-            if city is not None:
+            saved_pool = filter_saved_places_for_city(
+                request.saved_places,
+                current.destination.name,
+                current.destination.lat,
+                current.destination.lon,
+                max_items=20,
+            )
+            for sp in saved_pool:
+                cat = str(sp.get("category") or "sights")
+                if cat == "stays":
+                    continue
+                sp_name = str(sp.get("name") or "").strip()
+                if not sp_name or sp_name.lower() in existing_names:
+                    continue
+                if needle in sp_name.lower():
+                    sample = _SamplePlace(
+                        name=sp_name,
+                        category=cat,
+                        lat=float(sp["lat"]),
+                        lon=float(sp["lon"]),
+                        cost=300.0 if cat == "food" else 200.0,
+                        notes=str(sp.get("note") or sp.get("address") or "Your saved place."),
+                        place_id=sp.get("place_id"),
+                        is_saved=True,
+                    )
+                    break
+            if sample is None and city is not None:
                 for candidate in city.places:
                     if candidate.category == "stays":
                         continue
@@ -726,7 +1011,8 @@ class FakePlanner(Planner):
                     cost_estimate=float(sample.cost),
                     cost_kind="estimated",
                     notes=sample.notes,
-                    place_id=None,
+                    why="You saved this place" if sample.is_saved else None,
+                    place_id=sample.place_id,
                 )
             )
             target_day.stops.sort(key=lambda s: s.start_time or "09:00")

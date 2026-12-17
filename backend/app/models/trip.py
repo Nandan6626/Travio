@@ -1,4 +1,6 @@
 from datetime import date, datetime
+from decimal import Decimal
+from typing import TYPE_CHECKING
 import uuid
 from sqlalchemy import (
     CheckConstraint,
@@ -9,6 +11,7 @@ from sqlalchemy import (
     Index,
     Integer,
     JSON,
+    Numeric,
     String,
     Text,
     UniqueConstraint,
@@ -19,6 +22,10 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin
 
+if TYPE_CHECKING:
+    from app.models.expense import TripExpense
+    from app.models.travel import TripFlight, TripStay
+
 
 class Trip(TimestampMixin, Base):
     """Saved user trip containing ordered days, stops, and sharing memberships."""
@@ -27,6 +34,10 @@ class Trip(TimestampMixin, Base):
     __table_args__ = (
         CheckConstraint("num_days >= 0 AND num_days <= 30", name="num_days_range"),
         CheckConstraint("travelers >= 1 AND travelers <= 20", name="travelers_range"),
+        CheckConstraint(
+            "budget_limit IS NULL OR budget_limit >= 0",
+            name="budget_limit_non_negative",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -63,6 +74,10 @@ class Trip(TimestampMixin, Base):
         default="INR",
         server_default="INR",
     )
+    budget_limit: Mapped[Decimal | None] = mapped_column(
+        Numeric(12, 2),
+        nullable=True,
+    )
     budget: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     source_session_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid,
@@ -80,6 +95,21 @@ class Trip(TimestampMixin, Base):
         order_by="TripDay.day_number",
         cascade="all, delete-orphan",
         lazy="selectin",
+    )
+    flights: Mapped[list["TripFlight"]] = relationship(
+        back_populates="trip",
+        cascade="all, delete-orphan",
+        lazy="noload",
+    )
+    stays: Mapped[list["TripStay"]] = relationship(
+        back_populates="trip",
+        cascade="all, delete-orphan",
+        lazy="noload",
+    )
+    expenses: Mapped[list["TripExpense"]] = relationship(
+        back_populates="trip",
+        cascade="all, delete-orphan",
+        lazy="noload",
     )
 
 

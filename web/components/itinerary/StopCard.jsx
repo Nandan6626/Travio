@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, Icon } from "@/components/icons/Icons";
+import { ExternalLink, Icon, Sparkle } from "@/components/icons/Icons";
+import HeartButton from "@/components/saved/HeartButton";
 import Badge from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
@@ -24,6 +25,8 @@ export default function StopCard({
   day,
   stop,
   currency = "INR",
+  city = "",
+  savedLookup = null,
   isHighlighted = false,
   changeType = null,
   onHighlight,
@@ -55,6 +58,7 @@ export default function StopCard({
     : null;
 
   const notesText = typeof stop.notes === "string" ? stop.notes.trim() : "";
+  const whyText = typeof stop.why === "string" ? stop.why.trim() : "";
   const isLongNote = notesText.length > 140;
 
   let costBadge = null;
@@ -134,9 +138,26 @@ export default function StopCard({
             </div>
           </div>
 
-          <h4 className="font-heading text-base font-bold leading-snug text-text">
-            {stop.name}
-          </h4>
+          <div className="flex items-start justify-between gap-2">
+            <h4 className="font-heading text-base font-bold leading-snug text-text">
+              {stop.name}
+            </h4>
+            <div data-print="hide" className="-mr-2 -mt-2 shrink-0">
+              <HeartButton
+                item={stop}
+                source="plan"
+                city={city}
+                savedLookup={savedLookup}
+              />
+            </div>
+          </div>
+
+          {whyText && (
+            <p className="inline-flex items-start gap-1.5 text-xs font-medium text-primary">
+              <Sparkle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>Why: {whyText}</span>
+            </p>
+          )}
 
           <p className="inline-flex items-center gap-1.5 text-xs font-medium text-text-muted">
             <Icon name={cat.icon} className="h-3.5 w-3.5 shrink-0" />

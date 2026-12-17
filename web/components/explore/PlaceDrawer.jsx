@@ -9,6 +9,7 @@ import {
   MapPin,
   Phone,
 } from "@/components/icons/Icons";
+import HeartButton from "@/components/saved/HeartButton";
 import Badge from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
 import Spinner from "@/components/ui/Spinner";
@@ -25,7 +26,7 @@ function hostnameOf(url) {
   }
 }
 
-export default function PlaceDrawer({ place, onClose }) {
+export default function PlaceDrawer({ place, city = "", onClose }) {
   const dialogRef = useRef(null);
   const [detailState, setDetailState] = useState({
     placeId: null,
@@ -228,15 +229,24 @@ export default function PlaceDrawer({ place, onClose }) {
             )}
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <Button
-                variant="secondary"
-                size="md"
-                disabled
-                className="w-full [&>span]:inline-flex [&>span]:items-center [&>span]:gap-2"
-              >
-                <span>Save</span>
-                <Badge tone="neutral">Coming in W20</Badge>
-              </Button>
+              <HeartButton
+                item={
+                  place
+                    ? {
+                        id: place.id,
+                        place_id: place.id,
+                        name: details?.name || place.name,
+                        category: details?.category || place.category,
+                        lat: details?.lat ?? place.lat,
+                        lon: details?.lon ?? place.lon,
+                        address: details?.address || place.address,
+                      }
+                    : null
+                }
+                source="explore"
+                city={city}
+                variant="button"
+              />
               <Button
                 variant="secondary"
                 size="md"

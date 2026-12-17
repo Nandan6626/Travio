@@ -35,6 +35,8 @@ export default function EditableDay({
   day,
   days,
   currency = "INR",
+  city = "",
+  savedLookup = null,
   collapsed = false,
   disabled = false,
   isSaving = false,
@@ -277,6 +279,8 @@ export default function EditableDay({
                       totalInDay={items.length}
                       days={days}
                       currency={currency}
+                      city={city}
+                      savedLookup={savedLookup}
                       disabled={disabled}
                       isHighlighted={highlightedStopId === stop.id}
                       onHighlight={onHighlightStop}

@@ -1,9 +1,16 @@
 import { apiFetch } from "@/lib/api/client";
 
-export function generatePlan(prompt) {
+export function generatePlan(input) {
+  const body =
+    typeof input === "string"
+      ? { prompt: input }
+      : {
+          prompt: input?.prompt,
+          use_saved_places: Boolean(input?.use_saved_places),
+        };
   return apiFetch("/plan/generate", {
     method: "POST",
-    body: { prompt },
+    body,
   });
 }
 

@@ -19,6 +19,8 @@ from app.core.security import (
 from app.db.session import SessionLocal, get_db
 from app.models.profile import Profile
 from app.services.cache import TTLCache
+from app.services.duffel import DuffelClient, DuffelLiveTokenRefused
+from app.services.fx import FxClient
 from app.services.geoapify import GeoapifyClient
 from app.services.osrm import OsrmClient
 from app.services.planning.factory import get_planner
@@ -31,8 +33,12 @@ bearer = HTTPBearer(auto_error=False)
 _geocode_cache = TTLCache(maxsize=500, ttl=86400)
 _places_cache = TTLCache(maxsize=500, ttl=900)
 _osrm_cache = TTLCache(maxsize=500, ttl=86400)
+_flight_search_cache = TTLCache(maxsize=200, ttl=600)
+_fx_fresh_cache = TTLCache(maxsize=50, ttl=43200)
+_fx_stale_cache = TTLCache(maxsize=50, ttl=7 * 86400)
 _places_limiter = SlidingWindowLimiter(limit_per_minute=30)
 _plan_generate_limiter = SlidingWindowLimiter(limit_per_minute=5)
+_flight_search_limiter = SlidingWindowLimiter(limit_per_minute=15)
 
 
 def _mask_email(email: str | None) -> str:
@@ -236,3 +242,56 @@ def get_plan_runner(request: Request) -> PlanRunner:
         )
         request.app.state.plan_runner = runner
     return runner
+
+
+def get_flight_search_limiter() -> SlidingWindowLimiter:
+    """Return the shared per-user rate limiter for flight searches."""
+    return _flight_search_limiter
+
+
+def get_duffel_client(request: Request) -> DuffelClient:
+    """Build a DuffelClient backed by the shared lifespan httpx.AsyncClient."""
+    settings = get_settings()
+    http_client = getattr(request.app.state, "duffel_http_client", None)
+    if http_client is None:
+        http_client = httpx.AsyncClient(
+            base_url=settings.duffel_base_url,
+            timeout=settings.duffel_timeout_seconds,
+            headers={
+                "Accept": "application/json",
+                "Accept-Encoding": "gzip",
+                "Duffel-Version": settings.duffel_version,
+            },
+        )
+        request.app.state.duffel_http_client = http_client
+
+    try:
+        return DuffelClient(
+            http_client=http_client,
+            settings=settings,
+            search_cache=_flight_search_cache,
+        )
+    except DuffelLiveTokenRefused as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Live Duffel API tokens are disabled in test mode",
+        ) from exc
+
+
+def get_fx_client(request: Request) -> FxClient:
+    """Build an FxClient backed by the shared lifespan httpx.AsyncClient."""
+    settings = get_settings()
+    http_client = getattr(request.app.state, "fx_http_client", None)
+    if http_client is None:
+        http_client = httpx.AsyncClient(
+            base_url=settings.fx_base_url,
+            timeout=settings.fx_timeout_seconds,
+            headers={"Accept": "application/json"},
+        )
+        request.app.state.fx_http_client = http_client
+    return FxClient(
+        http_client=http_client,
+        settings=settings,
+        fresh_cache=_fx_fresh_cache,
+        stale_cache=_fx_stale_cache,
+    )

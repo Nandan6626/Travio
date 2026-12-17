@@ -1,4 +1,6 @@
-import ComingSoon from "@/components/shell/ComingSoon";
+import { Suspense } from "react";
+import SavedClient from "@/components/saved/SavedClient";
+import Spinner from "@/components/ui/Spinner";
 
 export const metadata = {
   title: "Saved",
@@ -6,11 +8,14 @@ export const metadata = {
 
 export default function SavedPage() {
   return (
-    <ComingSoon
-      icon="heart"
-      title="Saved places"
-      description="Places you heart in Goa, Jaipur, or anywhere you plan to visit will be collected here."
-      badge="Coming in W20"
-    />
+    <Suspense
+      fallback={
+        <div className="flex items-center justify-center py-16">
+          <Spinner size="lg" label="Loading saved places" />
+        </div>
+      }
+    >
+      <SavedClient />
+    </Suspense>
   );
 }

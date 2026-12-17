@@ -10,7 +10,9 @@ import { MoreHorizontal, Trash } from "@/components/icons/Icons";
 import ItineraryPanel from "@/components/itinerary/ItineraryPanel";
 import PlanMapPane from "@/components/plan/PlanMapPane";
 import usePlanLinking from "@/components/plan/usePlanLinking";
+import BudgetTab from "@/components/budget/BudgetTab";
 import DeleteTripDialog from "@/components/trips/DeleteTripDialog";
+import FlightsAndStaysTab from "@/components/travel/FlightsAndStaysTab";
 import EditablePlan from "@/components/trips/EditablePlan";
 import StaleBanner from "@/components/trips/StaleBanner";
 import TripDetailTabs, {
@@ -269,7 +271,21 @@ export default function TripClient({ tripId }) {
 
       <TripDetailTabs activeTab={activeTab} onSelectTab={selectTab} />
 
-      {activeTab === "details" ? (
+      {activeTab === "travel" ? (
+        <div className="min-h-0 flex-1">
+          <FlightsAndStaysTab
+            trip={data}
+            onTripMutated={() => mutate()}
+          />
+        </div>
+      ) : activeTab === "budget" ? (
+        <div className="min-h-0 flex-1">
+          <BudgetTab
+            trip={data}
+            onTripMutated={() => mutate()}
+          />
+        </div>
+      ) : activeTab === "details" ? (
         <div className="min-h-0 flex-1 overflow-y-auto">
           {staleError && (
             <div className="mx-auto max-w-xl px-4 pt-4 md:px-6">

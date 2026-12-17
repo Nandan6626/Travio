@@ -3,10 +3,12 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight } from "@/components/icons/Icons";
+import { useSavedCollections } from "@/components/saved/useSavedPlaces";
 import Button from "@/components/ui/Button";
 import { generatePlan } from "@/lib/api/plan";
 import { EXAMPLE_PROMPTS, MAX_PROMPT_LENGTH } from "@/lib/landing";
 import { planErrorMessage } from "@/lib/plan";
+import { promptMentionsSaved } from "@/lib/saved";
 
 export default function NewPlanForm({ initialText = "" }) {
   const router = useRouter();
@@ -14,8 +16,13 @@ export default function NewPlanForm({ initialText = "" }) {
   const textareaRef = useRef(null);
 
   const [text, setText] = useState(initialText);
+  const [useSaved, setUseSaved] = useState(() => promptMentionsSaved(initialText));
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const { data: collectionsData } = useSavedCollections();
+  const savedTotal = collectionsData?.all ?? 0;
+  const textRequestsSaved = promptMentionsSaved(text);
+  const showSavedToggle = savedTotal > 0 || textRequestsSaved;
 
   const trimmed = text.trim();
   const canSubmit = trimmed.length >= 3 && !submitting;
@@ -42,7 +49,10 @@ export default function NewPlanForm({ initialText = "" }) {
     setSubmitting(true);
     setError("");
     try {
-      const res = await generatePlan(trimmed);
+      const res = await generatePlan({
+        prompt: trimmed,
+        use_saved_places: useSaved || textRequestsSaved,
+      });
       router.push(`/plan/${res.session_id}`);
     } catch (err) {
       setError(planErrorMessage(err));
@@ -114,8 +124,25 @@ export default function NewPlanForm({ initialText = "" }) {
         />
 
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3">
-          <div aria-live="polite" className="min-h-[20px] px-2 text-xs text-text-muted">
-            {showCounter ? `${text.length} / ${MAX_PROMPT_LENGTH}` : ""}
+          <div className="flex flex-wrap items-center gap-3 px-2">
+            {showSavedToggle && (
+              <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-2 text-xs font-medium text-text">
+                <input
+                  type="checkbox"
+                  checked={useSaved || textRequestsSaved}
+                  disabled={submitting || textRequestsSaved}
+                  onChange={(e) => setUseSaved(e.target.checked)}
+                  className="h-4 w-4 rounded border-border accent-accent"
+                />
+                <span>
+                  Use my saved places
+                  {savedTotal > 0 ? ` (${savedTotal})` : ""}
+                </span>
+              </label>
+            )}
+            <div aria-live="polite" className="min-h-[20px] text-xs text-text-muted">
+              {showCounter ? `${text.length} / ${MAX_PROMPT_LENGTH}` : ""}
+            </div>
           </div>
 
           <Button

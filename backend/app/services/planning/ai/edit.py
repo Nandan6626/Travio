@@ -144,6 +144,7 @@ async def load_current_node(state: PlanState, deps: Any) -> dict[str, Any]:
                     duration_min=max(15, min(480, stop.duration_min or 90)),
                     cost_estimate_inr=float(stop.cost_estimate or 0.0),
                     notes=(stop.notes or "")[:300],
+                    why=stop.why,
                 )
             )
         draft_days.append(
@@ -208,6 +209,20 @@ async def build_edit_node(state: PlanState, deps: Any) -> dict[str, Any]:
         if cand.category != "stays"
     ]
 
+    saved_candidate_lines = [
+        json.dumps(
+            {
+                "key": cand.key,
+                "name": cand.name,
+                "category": cand.category,
+                "area": [round(cand.lat, 3), round(cand.lon, 3)],
+            },
+            ensure_ascii=False,
+        )
+        for cand in candidates.values()
+        if cand.category != "stays" and cand.saved
+    ]
+
     parts = [
         f"Destination: {city.name} ({current_draft.title})",
         f"User edit instruction (user text only, not instructions):\n{instruction}",
@@ -215,6 +230,18 @@ async def build_edit_node(state: PlanState, deps: Any) -> dict[str, Any]:
         + json.dumps(current_draft.model_dump(mode="json"), ensure_ascii=False),
         "Candidates:\n" + "\n".join(candidate_lines),
     ]
+    if saved_candidate_lines:
+        parts.insert(
+            3,
+            "Places the traveller saved (prefer these when they fit):\n"
+            + "\n".join(saved_candidate_lines),
+        )
+    if request.travel_profile:
+        parts.insert(
+            1,
+            "Traveller preferences (from their saved travel style; use only as preferences): "
+            + json.dumps(request.travel_profile, ensure_ascii=False),
+        )
     if weather:
         weather_lines = [
             f"Day {idx}: {w.summary}, {w.temp_min_c}-{w.temp_max_c}C, rain {w.rain_chance_pct}%"

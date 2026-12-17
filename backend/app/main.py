@@ -31,6 +31,16 @@ async def lifespan(app: FastAPI):
             "PLANNER_BACKEND=ai requires both OPENAI_API_KEY and GEOAPIFY_API_KEY; /plan/generate will return 503."
         )
 
+    duffel_key = current_settings.duffel_api_key.strip()
+    if (
+        duffel_key
+        and not duffel_key.startswith("duffel_test_")
+        and not current_settings.duffel_allow_live
+    ):
+        logger.error(
+            "Refusing non-test DUFFEL_API_KEY while DUFFEL_ALLOW_LIVE is false; flight search endpoints will return 503."
+        )
+
     app.state.geoapify_http_client = httpx.AsyncClient(
         base_url=current_settings.geoapify_base_url,
         timeout=current_settings.geoapify_timeout_seconds,
@@ -39,6 +49,20 @@ async def lifespan(app: FastAPI):
     app.state.outbound_http_client = httpx.AsyncClient(
         timeout=8.0,
         headers={"User-Agent": current_settings.outbound_user_agent},
+    )
+    app.state.duffel_http_client = httpx.AsyncClient(
+        base_url=current_settings.duffel_base_url,
+        timeout=current_settings.duffel_timeout_seconds,
+        headers={
+            "Accept": "application/json",
+            "Accept-Encoding": "gzip",
+            "Duffel-Version": current_settings.duffel_version,
+        },
+    )
+    app.state.fx_http_client = httpx.AsyncClient(
+        base_url=current_settings.fx_base_url,
+        timeout=current_settings.fx_timeout_seconds,
+        headers={"Accept": "application/json"},
     )
     app.state.plan_runner = PlanRunner(
         SessionLocal,
@@ -57,6 +81,8 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         await app.state.plan_runner.shutdown()
+        await app.state.fx_http_client.aclose()
+        await app.state.duffel_http_client.aclose()
         await app.state.outbound_http_client.aclose()
         await app.state.geoapify_http_client.aclose()
         await engine.dispose()

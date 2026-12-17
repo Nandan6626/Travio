@@ -43,6 +43,7 @@ class Candidate(BaseModel):
     lat: float
     lon: float
     address: str | None = None
+    saved: bool = False
 
 
 class DraftStop(BaseModel):
@@ -53,6 +54,7 @@ class DraftStop(BaseModel):
     duration_min: int = Field(ge=15, le=480)
     cost_estimate_inr: float = Field(ge=0)
     notes: str = Field(max_length=300)
+    why: str | None = Field(default=None, max_length=250)
 
 
 class DraftDay(BaseModel):

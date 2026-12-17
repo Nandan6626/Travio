@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { GripVertical, Icon } from "@/components/icons/Icons";
+import HeartButton from "@/components/saved/HeartButton";
 import Badge from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
@@ -20,6 +21,8 @@ export default function EditableStop({
   totalInDay,
   days,
   currency = "INR",
+  city = "",
+  savedLookup = null,
   disabled = false,
   isHighlighted = false,
   onHighlight,
@@ -189,14 +192,24 @@ export default function EditableStop({
             )}
           </div>
 
-          <div>
-            <h4 className="font-heading text-base font-bold leading-snug text-text">
-              {stop.name}
-            </h4>
-            <p className="mt-0.5 inline-flex items-center gap-1.5 text-xs font-medium text-text-muted">
-              <Icon name={cat.icon} className="h-3.5 w-3.5 shrink-0" />
-              <span>{cat.label}</span>
-            </p>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h4 className="font-heading text-base font-bold leading-snug text-text">
+                {stop.name}
+              </h4>
+              <p className="mt-0.5 inline-flex items-center gap-1.5 text-xs font-medium text-text-muted">
+                <Icon name={cat.icon} className="h-3.5 w-3.5 shrink-0" />
+                <span>{cat.label}</span>
+              </p>
+            </div>
+            <div className="-mr-2 -mt-2 shrink-0">
+              <HeartButton
+                item={stop}
+                source="trip"
+                city={city}
+                savedLookup={savedLookup}
+              />
+            </div>
           </div>
 
           {stop.notes && (

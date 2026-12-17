@@ -33,13 +33,14 @@ export default function ToastProvider({ children }) {
   }, []);
 
   const showToast = useCallback(
-    ({ type = "success", message }) => {
+    ({ type = "success", message, action = null, durationMs } = {}) => {
       if (!message) return;
       const id = nextIdRef.current++;
-      setToasts((prev) => [...prev, { id, type, message }]);
+      setToasts((prev) => [...prev, { id, type, message, action }]);
+      const delay = durationMs ?? (action ? 6000 : 4000);
       const timer = setTimeout(() => {
         dismissToast(id);
-      }, 4000);
+      }, delay);
       timersRef.current.set(id, timer);
     },
     [dismissToast]

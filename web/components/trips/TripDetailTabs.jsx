@@ -6,6 +6,8 @@ import { cn } from "@/lib/cn";
 export const TRIP_DETAIL_TABS = [
   { id: "plan", label: "Plan" },
   { id: "map", label: "Map" },
+  { id: "travel", label: "Flights & stays" },
+  { id: "budget", label: "Budget" },
   { id: "details", label: "Details" },
 ];
 

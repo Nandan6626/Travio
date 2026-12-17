@@ -1,8 +1,10 @@
 import { Suspense } from "react";
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import ContinuePlanningCard from "@/components/dashboard/ContinuePlanningCard";
+import DashboardOnboardingCard from "@/components/dashboard/DashboardOnboardingCard";
 import UpNextCard from "@/components/dashboard/UpNextCard";
 import ErrorState from "@/components/feedback/ErrorState";
 import { Icon } from "@/components/icons/Icons";
@@ -11,6 +13,7 @@ import Card from "@/components/ui/Card";
 import Spinner from "@/components/ui/Spinner";
 import { ApiError, toFriendlyMessage } from "@/lib/api/errors";
 import { getMeServer } from "@/lib/api/profile.server";
+import { SKIP_COOKIE_NAME } from "@/lib/travelStyle";
 
 export const metadata = {
   title: "Home",
@@ -48,6 +51,9 @@ async function DashboardGreeting() {
 
   let profile = null;
   let loadError = null;
+  const cookieStore = await cookies();
+  const hasSkippedOnboarding =
+    cookieStore.get(SKIP_COOKIE_NAME)?.value === "1";
 
   try {
     profile = await getMeServer();
@@ -69,19 +75,25 @@ async function DashboardGreeting() {
   }
 
   const greetingName = profile?.display_name || profile?.email || "traveler";
+  const showOnboardingCard =
+    profile?.onboarding_done === false && !hasSkippedOnboarding;
 
   return (
-    <Card className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-heading text-xl font-bold text-text">
-          Welcome, {greetingName}
+    <div className="space-y-4">
+      <Card className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="font-heading text-xl font-bold text-text">
+            Welcome, {greetingName}
+          </p>
+          <Badge tone="verified">Connected to Travio server</Badge>
+        </div>
+        <p className="text-sm text-text-muted">
+          Signed in as {profile?.email}. Ready to plan your next journey.
         </p>
-        <Badge tone="verified">Connected to Travio server</Badge>
-      </div>
-      <p className="text-sm text-text-muted">
-        Signed in as {profile?.email}. Ready to plan your next journey.
-      </p>
-    </Card>
+      </Card>
+
+      {showOnboardingCard && <DashboardOnboardingCard />}
+    </div>
   );
 }
 

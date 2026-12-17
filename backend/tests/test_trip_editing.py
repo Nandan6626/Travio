@@ -275,3 +275,151 @@ async def test_limits_too_many_days_and_stops(client, make_token, db_session, fa
     )
     assert stops_limit_resp.status_code == 409
     assert stops_limit_resp.json()["code"] == "too_many_stops"
+
+
+async def test_delete_middle_first_last_and_only_day_edge_cases(
+    client, make_token, db_session, failing_osrm
+):
+    trip_id, day_ids, owner_id, *_ = await _seed_editable_trip(
+        db_session, num_days=4, start_date=date(2026, 12, 20)
+    )
+    db_session.add(
+        TripItem(
+            day_id=day_ids[2],
+            position=1,
+            name="Day 3 Keeper",
+            category="sights",
+            lat=15.4,
+            lon=73.8,
+        )
+    )
+    db_session.add(
+        TripItem(
+            day_id=day_ids[3],
+            position=1,
+            name="Day 4 Tail",
+            category="food",
+            lat=15.2,
+            lon=73.9,
+        )
+    )
+    await db_session.commit()
+
+    owner_h = {"Authorization": f"Bearer {make_token(sub=str(owner_id), email='edit-owner@travio.app')}"}
+    ver = (await client.get(f"/api/v1/trips/{trip_id}", headers=owner_h)).json()["updated_at"]
+
+    # Delete middle day (day 2) -> days 3 and 4 shift to 2 and 3, dates recompute, items stay with their days
+    r1 = await client.delete(
+        f"/api/v1/trips/{trip_id}/days/{day_ids[1]}?base_updated_at={ver}",
+        headers=owner_h,
+    )
+    assert r1.status_code == 200
+    d1 = r1.json()
+    assert d1["num_days"] == 3
+    assert [(d["day_number"], d["date"], [i["name"] for i in d["items"]]) for d in d1["days"]] == [
+        (1, "2026-12-20", []),
+        (2, "2026-12-21", ["Day 3 Keeper"]),
+        (3, "2026-12-22", ["Day 4 Tail"]),
+    ]
+    ver = d1["updated_at"]
+
+    # Delete last day (now day 3 / day_ids[3])
+    r2 = await client.delete(
+        f"/api/v1/trips/{trip_id}/days/{day_ids[3]}?base_updated_at={ver}",
+        headers=owner_h,
+    )
+    assert r2.status_code == 200
+    d2 = r2.json()
+    assert d2["num_days"] == 2
+    assert [(d["day_number"], d["date"], [i["name"] for i in d["items"]]) for d in d2["days"]] == [
+        (1, "2026-12-20", []),
+        (2, "2026-12-21", ["Day 3 Keeper"]),
+    ]
+    ver = d2["updated_at"]
+
+    # Delete first day (day_ids[0]) -> day 2 shifts to day 1 with start_date and item intact
+    r3 = await client.delete(
+        f"/api/v1/trips/{trip_id}/days/{day_ids[0]}?base_updated_at={ver}",
+        headers=owner_h,
+    )
+    assert r3.status_code == 200
+    d3 = r3.json()
+    assert d3["num_days"] == 1
+    assert [(d["day_number"], d["date"], [i["name"] for i in d["items"]]) for d in d3["days"]] == [
+        (1, "2026-12-20", ["Day 3 Keeper"]),
+    ]
+    ver = d3["updated_at"]
+
+    # Delete the only remaining day (day_ids[2]) -> num_days == 0, days == []
+    r4 = await client.delete(
+        f"/api/v1/trips/{trip_id}/days/{day_ids[2]}?base_updated_at={ver}",
+        headers=owner_h,
+    )
+    assert r4.status_code == 200
+    d4 = r4.json()
+    assert d4["num_days"] == 0
+    assert d4["days"] == []
+
+
+@pytest.mark.parametrize(
+    "endpoint_key",
+    [
+        "add_day",
+        "patch_day",
+        "delete_day",
+        "add_item",
+        "patch_item",
+        "delete_item",
+        "put_order",
+        "patch_trip",
+    ],
+)
+async def test_viewer_403_and_stranger_404_on_all_write_endpoints(
+    client, make_token, db_session, failing_osrm, endpoint_key
+):
+    trip_id, day_ids, owner_id, viewer_id, stranger_id, _ = await _seed_editable_trip(
+        db_session, num_days=1
+    )
+    item = TripItem(
+        day_id=day_ids[0],
+        position=1,
+        name="Initial Stop",
+        category="sights",
+        lat=15.4,
+        lon=73.8,
+    )
+    db_session.add(item)
+    await db_session.commit()
+
+    owner_h = {"Authorization": f"Bearer {make_token(sub=str(owner_id), email='edit-owner@travio.app')}"}
+    viewer_h = {"Authorization": f"Bearer {make_token(sub=str(viewer_id), email='edit-viewer@travio.app')}"}
+    stranger_h = {"Authorization": f"Bearer {make_token(sub=str(stranger_id), email='edit-stranger@travio.app')}"}
+
+    ver = (await client.get(f"/api/v1/trips/{trip_id}", headers=owner_h)).json()["updated_at"]
+    day_id = day_ids[0]
+
+    requests_map = {
+        "add_day": ("POST", f"/api/v1/trips/{trip_id}/days", {"base_updated_at": ver, "title": "X"}),
+        "patch_day": ("PATCH", f"/api/v1/trips/{trip_id}/days/{day_id}", {"base_updated_at": ver, "title": "X"}),
+        "delete_day": ("DELETE", f"/api/v1/trips/{trip_id}/days/{day_id}?base_updated_at={ver}", None),
+        "add_item": (
+            "POST",
+            f"/api/v1/trips/{trip_id}/days/{day_id}/items",
+            {"base_updated_at": ver, "name": "New", "category": "food", "lat": 15.4, "lon": 73.8},
+        ),
+        "patch_item": ("PATCH", f"/api/v1/trips/{trip_id}/items/{item.id}", {"base_updated_at": ver, "name": "Y"}),
+        "delete_item": ("DELETE", f"/api/v1/trips/{trip_id}/items/{item.id}?base_updated_at={ver}", None),
+        "put_order": (
+            "PUT",
+            f"/api/v1/trips/{trip_id}/days/{day_id}/order",
+            {"base_updated_at": ver, "item_ids": [str(item.id)]},
+        ),
+        "patch_trip": ("PATCH", f"/api/v1/trips/{trip_id}", {"base_updated_at": ver, "title": "Hacked"}),
+    }
+
+    method, url, payload = requests_map[endpoint_key]
+    viewer_resp = await client.request(method, url, headers=viewer_h, json=payload)
+    assert viewer_resp.status_code == 403
+
+    stranger_resp = await client.request(method, url, headers=stranger_h, json=payload)
+    assert stranger_resp.status_code == 404

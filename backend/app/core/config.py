@@ -56,6 +56,21 @@ class Settings(BaseSettings):
     open_meteo_base_url: str = "https://api.open-meteo.com"
     outbound_user_agent: str = "Travio/0.1 (student project)"
 
+    duffel_api_key: str = ""  # Test mode tokens start with "duffel_test_"
+    duffel_base_url: str = "https://api.duffel.com"
+    duffel_version: str = "v2"
+    duffel_timeout_seconds: float = 20.0
+    duffel_supplier_timeout_ms: int = 12000
+    duffel_allow_live: bool = False
+    flight_search_rate_limit_per_minute: int = 15
+
+    fx_base_url: str = "https://api.frankfurter.dev"
+    fx_cache_hours: int = 12
+    fx_stale_days: int = 7
+    fx_timeout_seconds: float = 6.0
+
+    max_saved_places_per_user: int = 500
+
     @property
     def jwks_url(self) -> str:
         base = self.supabase_url.strip().rstrip("/")

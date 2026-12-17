@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Any, Literal
 import uuid
 
 from app.schemas.itinerary import Itinerary
@@ -37,6 +37,8 @@ class PlanRequest:
     prompt: str
     messages: list[PlanMessageInput] = field(default_factory=list)
     profile: PlanProfileInput | None = None
+    travel_profile: dict[str, Any] | None = None
+    saved_places: list[dict[str, Any]] | None = None
     mode: Literal["create", "edit"] = "create"
     current_itinerary: dict | None = None
     edit_instruction: str | None = None

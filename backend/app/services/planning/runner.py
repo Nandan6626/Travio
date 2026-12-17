@@ -12,7 +12,10 @@ from app.core.config import Settings
 from app.core.errors import AppError
 from app.models.planning import PlanningMessage, PlanningSession
 from app.models.profile import Profile
+from app.models.travel_profile import TravelProfile
 from app.schemas.itinerary import ItineraryInvalid, validate_itinerary
+from app.services.saved_places import list_saved_places_for_planning, wants_saved_places
+from app.services.travel_profile import to_planner_profile
 from app.services.planning.base import (
     NeedsInput,
     PlanMessageInput,
@@ -228,6 +231,7 @@ class PlanRunner:
                 await db.commit()
 
                 profile = await db.get(Profile, session.user_id)
+                travel_profile = await db.get(TravelProfile, session.user_id)
                 profile_input = (
                     PlanProfileInput(
                         home_city=profile.home_city,
@@ -240,12 +244,27 @@ class PlanRunner:
                     PlanMessageInput(role=m.role, kind=m.kind, content=m.content)
                     for m in session.messages
                 ]
+                include_saved = (
+                    wants_saved_places(session.prompt)
+                    or wants_saved_places(edit_instruction)
+                    or any(
+                        m.role == "user" and wants_saved_places(m.content)
+                        for m in session.messages
+                    )
+                )
+                saved_places_input = (
+                    await list_saved_places_for_planning(db, session.user_id)
+                    if include_saved
+                    else None
+                )
                 plan_request = PlanRequest(
                     session_id=session.id,
                     user_id=session.user_id,
                     prompt=session.prompt,
                     messages=messages_input,
                     profile=profile_input,
+                    travel_profile=to_planner_profile(travel_profile),
+                    saved_places=saved_places_input,
                     mode="edit" if is_edit else "create",
                     current_itinerary=copy.deepcopy(session.snapshot) if is_edit else None,
                     edit_instruction=edit_instruction,

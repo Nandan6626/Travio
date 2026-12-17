@@ -72,6 +72,31 @@ async def test_reorder_within_day_move_between_days_and_validation(
         )
     ).status_code == 422
 
+    # Item from another trip -> 422 and no data changed
+    other_trip = Trip(owner_id=owner_id, title="Foreign Trip", num_days=1, travelers=2)
+    db_session.add(other_trip)
+    await db_session.flush()
+    other_day = TripDay(trip_id=other_trip.id, day_number=1, title="Other Day")
+    db_session.add(other_day)
+    await db_session.flush()
+    foreign_item = TripItem(day_id=other_day.id, position=1, name="Foreign Stop", category="sights", lat=15.5, lon=73.9)
+    db_session.add(foreign_item)
+    await db_session.commit()
+
+    assert (
+        await client.put(
+            f"/api/v1/trips/{trip.id}/days/{d1.id}/order",
+            headers=headers,
+            json={"base_updated_at": ver, "item_ids": [str(s1.id), str(s2.id), str(s3.id), str(foreign_item.id)]},
+        )
+    ).status_code == 422
+    unchanged = (await client.get(f"/api/v1/trips/{trip.id}", headers=headers)).json()
+    assert [(i["position"], i["name"]) for i in unchanged["days"][0]["items"]] == [
+        (1, "A"),
+        (2, "B"),
+        (3, "C"),
+    ]
+
     # 1. Reorder within day 1: [C, A, B] -> survives a fresh GET
     reord = await client.put(
         f"/api/v1/trips/{trip.id}/days/{d1.id}/order",

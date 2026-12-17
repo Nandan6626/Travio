@@ -1,9 +1,12 @@
 "use client";
 
+import { useMemo } from "react";
 import PlaceCard from "@/components/explore/PlaceCard";
+import { useSavedPlaces } from "@/components/saved/useSavedPlaces";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import { CATEGORIES } from "@/lib/explore";
+import { normalizeExplorePlaceForKey } from "@/lib/saved";
 
 const CATEGORY_LABELS = Object.fromEntries(CATEGORIES.map((c) => [c.id, c.label]));
 
@@ -20,6 +23,12 @@ export default function ResultsList({
   onHoverPlace,
   onLoadMore,
 }) {
+  const normalizedForLookup = useMemo(
+    () => (results || []).map(normalizeExplorePlaceForKey),
+    [results]
+  );
+  const savedLookup = useSavedPlaces(normalizedForLookup);
+
   if (loading && results.length === 0) {
     return (
       <div aria-busy="true" className="space-y-2.5">
@@ -66,6 +75,8 @@ export default function ResultsList({
             <PlaceCard
               place={place}
               number={index + 1}
+              city={cityName}
+              savedLookup={savedLookup}
               highlighted={highlightedStopId === place.id}
               onSelect={onSelectPlace}
               onHover={onHoverPlace}

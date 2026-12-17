@@ -585,6 +585,10 @@ export default function PlanSessionClient({ sessionId }) {
             status={data.status}
             snapshot={data.snapshot}
             snapshotVersion={currentVersion}
+            plannedFor={data.planned_for}
+            changeStyleHref={`/onboarding?next=${encodeURIComponent(
+              `/plan/${sessionId}`
+            )}`}
             isUpdating={active && Boolean(data.snapshot)}
             stopChanges={activeDiff?.stopChanges || null}
             banner={

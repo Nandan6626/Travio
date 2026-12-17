@@ -31,6 +31,8 @@ function hasTightTiming(prevStop, nextStop) {
 export default function DayCard({
   day,
   currency = "INR",
+  city = "",
+  savedLookup = null,
   collapsed = false,
   onExpandDay,
   highlightedStopId,
@@ -132,6 +134,8 @@ export default function DayCard({
                 day={day.day}
                 stop={stop}
                 currency={currency}
+                city={city}
+                savedLookup={savedLookup}
                 isHighlighted={highlightedStopId === stop.id}
                 changeType={stopChanges ? stopChanges.get(stop.id) || null : null}
                 onHighlight={onHighlightStop}

@@ -400,6 +400,32 @@ export function GripVertical({ className }) {
   );
 }
 
+export function Plane({ className }) {
+  return (
+    <svg {...baseSvgProps(className)}>
+      <path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z" />
+    </svg>
+  );
+}
+
+export function Plus({ className }) {
+  return (
+    <svg {...baseSvgProps(className)}>
+      <path d="M12 5v14" />
+      <path d="M5 12h14" />
+    </svg>
+  );
+}
+
+export function Wallet({ className }) {
+  return (
+    <svg {...baseSvgProps(className)}>
+      <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" />
+      <path d="M16 14h2" />
+    </svg>
+  );
+}
+
 const ICON_MAP = {
   home: Home,
   sparkle: Sparkle,
@@ -440,6 +466,9 @@ const ICON_MAP = {
   "alert-triangle": AlertTriangle,
   "rotate-ccw": RotateCcw,
   "grip-vertical": GripVertical,
+  plane: Plane,
+  plus: Plus,
+  wallet: Wallet,
 };
 
 export function Icon({ name, className }) {

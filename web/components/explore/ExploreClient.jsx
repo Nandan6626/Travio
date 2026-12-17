@@ -313,7 +313,11 @@ export default function ExploreClient() {
         </>
       )}
 
-      <PlaceDrawer place={selectedPlace} onClose={handleCloseDrawer} />
+      <PlaceDrawer
+        place={selectedPlace}
+        city={state.cityInfo?.name || city}
+        onClose={handleCloseDrawer}
+      />
     </div>
   );
 }

@@ -9,6 +9,7 @@ class PlanGenerateIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     prompt: str = Field(min_length=3, max_length=2000)
+    use_saved_places: bool = False
 
     @field_validator("prompt", mode="before")
     @classmethod
@@ -114,6 +115,7 @@ class PlanSessionDetailOut(BaseModel):
     current_version: int
     can_undo: bool
     last_change_summary: str | None = None
+    planned_for: str | None = None
     poll_after_ms: int | None
     applied_trip_id: uuid.UUID | None = None
     applied_snapshot_version: int | None = None

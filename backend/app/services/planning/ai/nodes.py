@@ -17,6 +17,13 @@ from app.services.planning.ai.edit import apply_edit_guards
 from app.services.planning.ai.prompts import BUILD_SYSTEM, UNDERSTAND_SYSTEM
 from app.services.planning.ai.state import Candidate, DraftItinerary, PlanState, TripIntent
 from app.services.planning.base import PlannerError, ProgressReporter
+from app.services.saved_places import filter_saved_places_for_city, wants_saved_places
+from app.services.travel_profile import (
+    describe as describe_travel_profile,
+    map_interests_to_categories,
+    resolve_stops_range,
+    sanitize_why,
+)
 from app.services.weather import OpenMeteoClient
 
 logger = logging.getLogger(__name__)
@@ -69,6 +76,11 @@ def _format_understand_user_message(state: PlanState, today: date) -> str:
         lines.append(
             f"User profile: home_city={home_city}, currency={request.profile.currency}"
         )
+    if request.travel_profile:
+        lines.append(
+            "Traveller preferences (from their saved travel style; use only as preferences): "
+            + json.dumps(request.travel_profile, ensure_ascii=False)
+        )
 
     lines.append("Conversation:")
     if request.messages:
@@ -109,9 +121,47 @@ async def understand_node(state: PlanState, deps: PlanningDeps) -> dict[str, Any
         )
 
     travelers = raw_intent.travelers if raw_intent.travelers is not None else 2
-    budget_level = raw_intent.budget_level or "mid"
-    pace = raw_intent.pace or "normal"
-    interests = list(raw_intent.interests) if raw_intent.interests else ["sights", "food"]
+    tp = state["request"].travel_profile
+    tp_pace = None
+    if isinstance(tp, dict) and tp.get("pace"):
+        tp_pace = "normal" if tp["pace"] == "balanced" else tp["pace"]
+        if tp_pace not in {"relaxed", "normal", "packed"}:
+            tp_pace = None
+    tp_budget = (
+        tp.get("budget_level")
+        if isinstance(tp, dict) and tp.get("budget_level") in {"budget", "mid", "premium"}
+        else None
+    )
+    tp_interests = (
+        map_interests_to_categories(tp.get("interests"))
+        if isinstance(tp, dict) and tp.get("interests")
+        else []
+    )
+
+    budget_level = raw_intent.budget_level or tp_budget or "mid"
+    pace = raw_intent.pace or tp_pace or "normal"
+    interests = (
+        list(raw_intent.interests)
+        if raw_intent.interests
+        else (tp_interests[:5] if tp_interests else ["sights", "food"])
+    )
+    merged_avoid = list(raw_intent.avoid)
+    if isinstance(tp, dict) and isinstance(tp.get("avoid"), list):
+        for hint in tp["avoid"]:
+            if len(merged_avoid) >= 5:
+                break
+            cleaned_hint = str(hint).strip()
+            if cleaned_hint and cleaned_hint not in merged_avoid:
+                merged_avoid.append(cleaned_hint)
+
+    if isinstance(tp, dict):
+        summary_str = describe_travel_profile(tp)
+        if summary_str:
+            assumptions = [f"Planned for: {summary_str}", *[a for a in assumptions if not a.startswith("Planned for:")]]
+        assumptions = _append_unique(
+            assumptions,
+            f"Used your travel style: {tp.get('pace', 'balanced')} pace.",
+        )
 
     start_date = raw_intent.start_date
     if start_date is not None and start_date < today:
@@ -131,7 +181,7 @@ async def understand_node(state: PlanState, deps: PlanningDeps) -> dict[str, Any
         interests=interests,
         pace=pace,
         must_include=list(raw_intent.must_include),
-        avoid=list(raw_intent.avoid),
+        avoid=merged_avoid,
         needs_clarification=raw_intent.needs_clarification,
         question=raw_intent.question,
     )
@@ -185,6 +235,8 @@ async def find_places_node(state: PlanState, deps: PlanningDeps) -> dict[str, An
     await deps.report("finding_places", 35)
     intent = state["intent"]
     city = state["city"]
+    req = state.get("request")
+    assumptions = list(state.get("assumptions", []))
 
     categories_ordered = list(
         dict.fromkeys([*intent.interests, "food", "stays"])
@@ -205,6 +257,70 @@ async def find_places_node(state: PlanState, deps: PlanningDeps) -> dict[str, An
         )
         + 1
     )
+
+    include_saved = bool(
+        req
+        and (
+            req.saved_places is not None
+            or wants_saved_places(req.prompt)
+            or wants_saved_places(req.edit_instruction)
+        )
+    )
+    if include_saved and req is not None:
+        matched_saved = filter_saved_places_for_city(
+            req.saved_places,
+            city.name,
+            city.lat,
+            city.lon,
+            max_items=20,
+        )
+        if not matched_saved:
+            assumptions = _append_unique(
+                assumptions,
+                f"You have no saved places in {city.name} yet.",
+            )
+        else:
+            valid_cats = {c.value for c in Category}
+            for sp in matched_saved:
+                if len(candidates) >= max_candidates:
+                    break
+                sp_pid = (sp.get("place_id") or f"saved:{sp['place_key']}").strip()
+                norm_name = " ".join(str(sp["name"]).strip().lower().split())
+                if sp_pid in seen_place_ids:
+                    for existing in candidates.values():
+                        if existing.place_id == sp_pid:
+                            existing.saved = True
+                    continue
+                matched_existing_dup = False
+                for existing in candidates.values():
+                    ex_name = " ".join(existing.name.strip().lower().split())
+                    if (
+                        ex_name == norm_name
+                        and _haversine_meters(existing.lat, existing.lon, float(sp["lat"]), float(sp["lon"]))
+                        <= 50.0
+                    ):
+                        existing.saved = True
+                        matched_existing_dup = True
+                        break
+                if matched_existing_dup:
+                    continue
+
+                raw_cat = str(sp.get("category") or "sights").lower()
+                cat_val = raw_cat if raw_cat in valid_cats else "sights"
+                key = f"c{counter}"
+                counter += 1
+                seen_place_ids.add(sp_pid)
+                accepted_places.append((norm_name, float(sp["lat"]), float(sp["lon"])))
+                candidates[key] = Candidate(
+                    key=key,
+                    place_id=sp_pid,
+                    name=str(sp["name"]),
+                    category=cat_val,
+                    lat=float(sp["lat"]),
+                    lon=float(sp["lon"]),
+                    address=sp.get("address"),
+                    saved=True,
+                )
 
     try:
         for cat_name in categories_ordered:
@@ -258,7 +374,7 @@ async def find_places_node(state: PlanState, deps: PlanningDeps) -> dict[str, An
             f"I couldn't find enough places in {city.name} on the map. Try a bigger nearby city.",
         )
 
-    return {"candidates": candidates}
+    return {"candidates": candidates, "assumptions": assumptions}
 
 
 async def check_weather_node(state: PlanState, deps: PlanningDeps) -> dict[str, Any]:
@@ -346,10 +462,39 @@ async def build_days_node(state: PlanState, deps: PlanningDeps) -> dict[str, Any
         if cand.category != "stays"
     ]
 
+    saved_candidate_lines = [
+        json.dumps(
+            {
+                "key": cand.key,
+                "name": cand.name,
+                "category": cand.category,
+                "area": [round(cand.lat, 3), round(cand.lon, 3)],
+            },
+            ensure_ascii=False,
+        )
+        for cand in candidates.values()
+        if cand.category != "stays" and cand.saved
+    ]
+
+    min_stops, max_stops = resolve_stops_range(intent.pace)
     parts = [
         f"Intent: {json.dumps(intent_payload, ensure_ascii=False)}",
+        f"Stops per day range: {min_stops} to {max_stops} stops per day.",
         "Candidates:\n" + "\n".join(candidate_lines),
     ]
+    if saved_candidate_lines:
+        parts.insert(
+            2,
+            "Places the traveller saved (prefer these when they fit):\n"
+            + "\n".join(saved_candidate_lines),
+        )
+    tp = state["request"].travel_profile
+    if tp:
+        parts.insert(
+            1,
+            "Traveller preferences (from their saved travel style; use only as preferences): "
+            + json.dumps(tp, ensure_ascii=False),
+        )
     if weather:
         weather_lines = [
             f"Day {idx}: {w.summary}, {w.temp_min_c}-{w.temp_max_c}C, rain {w.rain_chance_pct}%"
@@ -431,6 +576,13 @@ async def validate_and_route_node(state: PlanState, deps: PlanningDeps) -> dict[
             invalid_notes.append(
                 f"Day {day_num} ended with fewer than {min_stops_required} valid non-stay stops."
             )
+        _, max_stops = resolve_stops_range(intent.pace)
+        if len(valid_for_day) > max_stops:
+            valid_for_day = valid_for_day[:max_stops]
+            warnings = _append_unique(
+                warnings,
+                "Trimmed extra stops to match your trip pace.",
+            )
         cleaned_days.append((day_num, draft_day.title, draft_day.summary, valid_for_day))
 
     too_many_dropped = total_raw_stops > 0 and (dropped_stops / total_raw_stops) > 0.30
@@ -453,6 +605,27 @@ async def validate_and_route_node(state: PlanState, deps: PlanningDeps) -> dict[
             warnings,
             "Some suggested stops could not be verified and were skipped.",
         )
+
+    _, max_stops_allowed = resolve_stops_range(intent.pace)
+    saved_non_stay = [
+        cand for cand in candidates.values() if cand.saved and cand.category != "stays"
+    ]
+    if saved_non_stay:
+        final_used_keys = {
+            draft_stop.candidate_key
+            for _, _, _, valid_for_day in cleaned_days
+            for draft_stop, _ in valid_for_day
+        }
+        used_saved = sum(1 for cand in saved_non_stay if cand.key in final_used_keys)
+        days_had_room = any(
+            len(valid_for_day) < max_stops_allowed
+            for _, _, _, valid_for_day in cleaned_days
+        )
+        if used_saved < (len(saved_non_stay) / 2.0) and days_had_room:
+            warnings = _append_unique(
+                warnings,
+                "Some of your saved places didn't fit this plan.",
+            )
 
     stop_payloads: dict[int, list[dict[str, Any]]] = {}
     travel_minutes_by_day: dict[int, int] = {}
@@ -519,7 +692,13 @@ async def validate_and_route_node(state: PlanState, deps: PlanningDeps) -> dict[
                     "cost_estimate": float(draft_stop.cost_estimate_inr),
                     "cost_kind": "estimated",
                     "notes": draft_stop.notes[:500] if draft_stop.notes else None,
-                    "place_id": None if cand.place_id.startswith("cur:") else cand.place_id[:600],
+                    "why": sanitize_why(draft_stop.why)
+                    or ("You saved this place" if cand.saved else None),
+                    "place_id": (
+                        None
+                        if cand.place_id.startswith("cur:") or cand.place_id.startswith("saved:")
+                        else cand.place_id[:600]
+                    ),
                 }
             )
 

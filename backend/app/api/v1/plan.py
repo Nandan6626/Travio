@@ -44,6 +44,8 @@ from app.services.planning.versions import (
     undo,
 )
 from app.services.rate_limit import SlidingWindowLimiter
+from app.services.saved_places import wants_saved_places
+from app.services.travel_profile import extract_planned_for
 from app.services.trips.apply import apply_plan_to_trip
 
 logger = logging.getLogger(__name__)
@@ -100,8 +102,15 @@ async def generate_plan(
             detail="You already have plans running. Please wait for one to finish.",
         )
 
-    session = await create_session(db, profile.id, body.prompt)
-    logger.debug("Created planning session %s for prompt %r", session.id, body.prompt)
+    prompt_text = body.prompt
+    # Persist the optional saved-places toggle inside the stored prompt text without altering DB schema.
+    marker = " (Use my saved places.)"
+    if body.use_saved_places and not wants_saved_places(prompt_text):
+        max_prefix = 2000 - len(marker)
+        prompt_text = prompt_text[:max_prefix].rstrip() + marker
+
+    session = await create_session(db, profile.id, prompt_text)
+    logger.debug("Created planning session %s for prompt %r", session.id, prompt_text)
     runner.start(session.id)
 
     response.headers["Location"] = f"/api/v1/plan/sessions/{session.id}"
@@ -194,6 +203,7 @@ async def _build_session_detail(
         current_version=session.snapshot_version,
         can_undo=can_undo,
         last_change_summary=last_change_summary,
+        planned_for=extract_planned_for(session.snapshot),
         poll_after_ms=poll_after_ms,
         applied_trip_id=session.applied_trip_id,
         applied_snapshot_version=session.applied_snapshot_version,

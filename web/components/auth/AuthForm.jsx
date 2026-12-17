@@ -90,7 +90,9 @@ export default function AuthForm({ mode = "login" }) {
           email: trimmedEmail,
           password,
           options: {
-            emailRedirectTo: `${siteUrl}/auth/callback?next=/dashboard`,
+            emailRedirectTo: `${siteUrl}/auth/callback?next=${encodeURIComponent(
+              "/onboarding?next=/dashboard"
+            )}`,
           },
         });
         if (signUpError) {

@@ -3,10 +3,12 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import ErrorState from "@/components/feedback/ErrorState";
 import ProfileForm from "@/components/profile/ProfileForm";
+import TravelStyleSection from "@/components/profile/TravelStyleSection";
 import Card from "@/components/ui/Card";
 import Spinner from "@/components/ui/Spinner";
 import { ApiError, toFriendlyMessage } from "@/lib/api/errors";
 import { getMeServer } from "@/lib/api/profile.server";
+import { getTravelProfileServer } from "@/lib/api/travelProfile.server";
 
 export const metadata = {
   title: "Your profile",
@@ -16,8 +18,12 @@ async function ProfileContent() {
   await connection();
 
   let profile;
+  let travelProfile = null;
   try {
-    profile = await getMeServer();
+    [profile, travelProfile] = await Promise.all([
+      getMeServer(),
+      getTravelProfileServer(),
+    ]);
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
       redirect("/login?next=/profile");
@@ -32,9 +38,12 @@ async function ProfileContent() {
   }
 
   return (
-    <Card className="max-w-xl">
-      <ProfileForm profile={profile} />
-    </Card>
+    <div className="space-y-6">
+      <Card className="max-w-xl">
+        <ProfileForm profile={profile} />
+      </Card>
+      <TravelStyleSection initialProfile={travelProfile} />
+    </div>
   );
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useToast } from "@/components/feedback/ToastProvider";
 import { Copy, Printer } from "@/components/icons/Icons";
 import Button from "@/components/ui/Button";
@@ -27,7 +28,11 @@ function fallbackCopyText(text) {
   }
 }
 
-export default function TripHeader({ snapshot }) {
+export default function TripHeader({
+  snapshot,
+  plannedFor = null,
+  changeStyleHref = "",
+}) {
   const { showToast } = useToast();
   const [copying, setCopying] = useState(false);
 
@@ -99,6 +104,24 @@ export default function TripHeader({ snapshot }) {
                 {" "}
                 · {perPersonText} per person
               </span>
+            )}
+          </p>
+        )}
+        {plannedFor && (
+          <p className="text-xs text-text-muted">
+            <span className="font-medium text-text">
+              Planned for: {plannedFor}
+            </span>
+            {changeStyleHref && (
+              <>
+                {" · "}
+                <Link
+                  href={changeStyleHref}
+                  className="font-heading font-semibold text-primary underline-offset-4 hover:underline"
+                >
+                  Change travel style
+                </Link>
+              </>
             )}
           </p>
         )}

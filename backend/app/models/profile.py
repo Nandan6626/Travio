@@ -1,8 +1,13 @@
+from typing import TYPE_CHECKING
 import uuid
 from sqlalchemy import String, Text, Uuid
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin
+
+if TYPE_CHECKING:
+    from app.models.saved_place import SavedPlace
+    from app.models.travel_profile import TravelProfile
 
 
 class Profile(TimestampMixin, Base):
@@ -25,6 +30,18 @@ class Profile(TimestampMixin, Base):
         nullable=False,
         default="INR",
         server_default="INR",
+    )
+
+    travel_profile: Mapped["TravelProfile | None"] = relationship(
+        back_populates="profile",
+        cascade="all, delete-orphan",
+        uselist=False,
+        lazy="noload",
+    )
+    saved_places: Mapped[list["SavedPlace"]] = relationship(
+        back_populates="profile",
+        cascade="all, delete-orphan",
+        lazy="noload",
     )
 
     def __repr__(self) -> str:

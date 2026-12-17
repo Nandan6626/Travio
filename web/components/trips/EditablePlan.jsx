@@ -14,6 +14,7 @@ import {
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { useToast } from "@/components/feedback/ToastProvider";
 import DayChips from "@/components/itinerary/DayChips";
+import { useSavedPlaces } from "@/components/saved/useSavedPlaces";
 import AddStopDialog from "@/components/trips/AddStopDialog";
 import EditableDay from "@/components/trips/EditableDay";
 import StaleBanner from "@/components/trips/StaleBanner";
@@ -86,6 +87,12 @@ export default function EditablePlan({
     () => dragDays || trip.days || [],
     [dragDays, trip.days]
   );
+  const allItems = useMemo(
+    () => currentDays.flatMap((d) => (Array.isArray(d?.items) ? d.items : [])),
+    [currentDays]
+  );
+  const savedLookup = useSavedPlaces(allItems);
+  const destinationCity = trip.destination_name || "";
 
   const activeItem = useMemo(() => {
     if (!activeId) return null;
@@ -298,6 +305,8 @@ export default function EditablePlan({
                   day={dayItem}
                   days={currentDays}
                   currency={trip.currency || "INR"}
+                  city={destinationCity}
+                  savedLookup={savedLookup}
                   collapsed={isCollapsed}
                   disabled={saving}
                   isSaving={saving}

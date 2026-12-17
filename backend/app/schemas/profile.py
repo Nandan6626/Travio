@@ -15,6 +15,7 @@ class ProfileOut(BaseModel):
     avatar_url: str | None
     home_city: str | None
     currency: str
+    onboarding_done: bool = False
     created_at: UtcDatetime
     updated_at: UtcDatetime
 
