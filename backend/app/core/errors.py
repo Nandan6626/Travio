@@ -1,6 +1,6 @@
 import logging
 from typing import Any
-from fastapi import FastAPI, Request, status
+from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -10,7 +10,7 @@ from app.core.logging import request_id_ctx
 logger = logging.getLogger(__name__)
 
 
-class AppError(Exception):
+class AppError(HTTPException):
     """Structured API error carrying HTTP status, machine-readable code, and extra body fields."""
 
     def __init__(
@@ -20,10 +20,8 @@ class AppError(Exception):
         detail: str,
         **extra: Any,
     ) -> None:
-        super().__init__(detail)
-        self.status_code = status_code
+        super().__init__(status_code=status_code, detail=detail)
         self.code = code
-        self.detail = detail
         self.extra = extra
 
 

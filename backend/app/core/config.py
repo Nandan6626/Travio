@@ -71,6 +71,16 @@ class Settings(BaseSettings):
 
     max_saved_places_per_user: int = 500
 
+    invite_default_days: int = 7
+    invite_max_active_per_trip: int = 20
+    invite_rate_limit_per_minute: int = 20
+
+    comment_max_chars: int = 1000
+    comments_per_minute: int = 10
+    votes_per_minute: int = 60
+    comment_page_size: int = 100
+    share_rate_limit_per_minute: int = 60
+
     @property
     def jwks_url(self) -> str:
         base = self.supabase_url.strip().rstrip("/")

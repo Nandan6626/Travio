@@ -1,12 +1,13 @@
 from datetime import datetime, timedelta, timezone
 import uuid
 from fastapi import HTTPException, status
-from sqlalchemy import inspect, select
+from sqlalchemy import delete, inspect, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.errors import AppError
 from app.models.trip import Trip, TripDay, TripItem
+from app.models.trip_social import StopVote, TripComment
 from app.schemas.trip_edit import DayCreateIn, DayOrderIn, DayUpdateIn, ItemCreateIn, ItemUpdateIn
 from app.services.osrm import OsrmClient
 from app.services.trips.routing import recompute_day
@@ -133,6 +134,9 @@ async def delete_day(
     """Delete a day, shift later day numbers down without gaps, and recompute dates."""
     check_not_stale(trip, base_updated_at)
     day = await _get_owned_day(db, trip.id, day_id)
+    day_item_ids = select(TripItem.id).where(TripItem.day_id == day.id)
+    await db.execute(delete(StopVote).where(StopVote.item_id.in_(day_item_ids)))
+    await db.execute(delete(TripComment).where(TripComment.day_id == day.id))
     await db.delete(day)
     await db.flush()
 
@@ -283,6 +287,7 @@ async def delete_item(
             detail="Stop not found",
         )
     item, day = pair[0], pair[1]
+    await db.execute(delete(StopVote).where(StopVote.item_id == item.id))
     await db.delete(item)
     await db.flush()
 

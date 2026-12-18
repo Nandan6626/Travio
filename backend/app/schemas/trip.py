@@ -92,6 +92,7 @@ class TripSummaryOut(BaseModel):
     num_days: int
     travelers: int
     my_role: str
+    owner_name: str = "Travio traveller"
     day_count: int
     stop_count: int
     member_count: int = 1

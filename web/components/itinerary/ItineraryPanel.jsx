@@ -27,7 +27,15 @@ export default function ItineraryPanel({
   highlightedStopId,
   onHighlightStop,
   onOpenStop,
+  tripId = null,
+  socialSummary = null,
+  onToggleVote = null,
+  onOpenDayComments = null,
+  variant = "default",
+  header = null,
+  footer = null,
 }) {
+  const isPublic = variant === "public";
   const scrollContainerRef = useRef(null);
   const dayCardRefs = useRef(new Map());
   const prevVersionRef = useRef(snapshotVersion);
@@ -38,7 +46,7 @@ export default function ItineraryPanel({
       ),
     [snapshot]
   );
-  const savedLookup = useSavedPlaces(allStops);
+  const savedLookup = useSavedPlaces(isPublic ? [] : allStops);
   const destinationCity = snapshot?.destination?.name || "";
 
   useEffect(() => {
@@ -125,11 +133,14 @@ export default function ItineraryPanel({
       >
         {banner}
 
-        <TripHeader
-          snapshot={snapshot}
-          plannedFor={plannedFor}
-          changeStyleHref={changeStyleHref}
-        />
+        {header || (
+          <TripHeader
+            snapshot={snapshot}
+            plannedFor={plannedFor}
+            changeStyleHref={changeStyleHref}
+            variant={variant}
+          />
+        )}
 
         <DayChips
           days={days}
@@ -150,6 +161,11 @@ export default function ItineraryPanel({
                 currency={currency}
                 city={destinationCity}
                 savedLookup={savedLookup}
+                tripId={tripId}
+                socialSummary={socialSummary}
+                onToggleVote={onToggleVote}
+                onOpenDayComments={onOpenDayComments}
+                variant={variant}
                 collapsed={isCollapsed}
                 onExpandDay={() => handleChipSelect(null)}
                 highlightedStopId={highlightedStopId}
@@ -175,6 +191,8 @@ export default function ItineraryPanel({
           items={assumptions}
           tone="info"
         />
+
+        {footer}
       </div>
     </div>
   );

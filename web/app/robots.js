@@ -11,6 +11,8 @@ export default function robots() {
         "/dashboard",
         "/plan",
         "/trips",
+        "/invite/",
+        "/share/",
         "/explore",
         "/saved",
         "/profile",

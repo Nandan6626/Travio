@@ -85,9 +85,10 @@ export default function BudgetTab({ trip, onTripMutated }) {
       if (err instanceof ApiError && err.status === 409 && err.code === "stale") {
         setLimitDialogOpen(false);
         setStaleError(true);
+        await refreshAll();
         showToast({
           type: "error",
-          message: "Trip changed elsewhere — reload to continue",
+          message: "Someone else changed this trip. We loaded the latest version.",
         });
       } else {
         showToast({ type: "error", message: toFriendlyMessage(err) });

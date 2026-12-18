@@ -8,6 +8,7 @@ export const TRIP_DETAIL_TABS = [
   { id: "map", label: "Map" },
   { id: "travel", label: "Flights & stays" },
   { id: "budget", label: "Budget" },
+  { id: "people", label: "People" },
   { id: "details", label: "Details" },
 ];
 
@@ -36,7 +37,7 @@ export default function TripDetailTabs({ activeTab = "plan", onSelectTab }) {
       data-print="hide"
       role="tablist"
       aria-label="Trip sections"
-      className="flex gap-1 border-b border-border bg-surface px-4 md:px-6"
+      className="flex gap-1 overflow-x-auto whitespace-nowrap border-b border-border bg-surface px-4 md:px-6"
     >
       {TRIP_DETAIL_TABS.map((tab, index) => {
         const selected = activeTab === tab.id;

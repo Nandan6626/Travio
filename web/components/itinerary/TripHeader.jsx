@@ -32,7 +32,9 @@ export default function TripHeader({
   snapshot,
   plannedFor = null,
   changeStyleHref = "",
+  variant = "default",
 }) {
+  const isPublic = variant === "public";
   const { showToast } = useToast();
   const [copying, setCopying] = useState(false);
 
@@ -107,7 +109,7 @@ export default function TripHeader({
             )}
           </p>
         )}
-        {plannedFor && (
+        {!isPublic && plannedFor && (
           <p className="text-xs text-text-muted">
             <span className="font-medium text-text">
               Planned for: {plannedFor}

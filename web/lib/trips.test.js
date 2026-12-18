@@ -78,7 +78,7 @@ describe("formatRole, canEdit, tripSummaryLine", () => {
   it("formats roles and summary lines without dates cleanly", () => {
     expect(formatRole("OWNER")).toBe("Owner");
     expect(formatRole("EDITOR")).toBe("Can edit");
-    expect(formatRole("VIEWER")).toBe("Can view");
+    expect(formatRole("VIEWER")).toBe("View only");
     expect(canEdit("OWNER")).toBe(true);
     expect(canEdit("EDITOR")).toBe(true);
     expect(canEdit("VIEWER")).toBe(false);

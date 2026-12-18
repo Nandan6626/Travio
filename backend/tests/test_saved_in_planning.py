@@ -20,6 +20,7 @@ from app.services.planning.base import PlanMessageInput, PlanRequest
 from app.services.planning.factory import get_planner
 from app.services.planning.fake import FakePlanner
 from app.services.planning.runner import PlanRunner
+from app.services.saved_places import wants_saved_places
 from tests.conftest import TestSessionLocal
 from tests.planning_fakes import (
     FakeLlm,
@@ -418,3 +419,168 @@ async def test_ai_planner_uses_saved_candidates_in_user_message_only_and_warns_w
     )
     assert "Places the traveller saved (prefer these when they fit):" in deps.llm.calls[0]["user"]
     assert "Places the traveller saved" not in EDIT_SYSTEM
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("include my saved places", True),
+        ("use my favourites", True),
+        ("places I saved", True),
+        ("(Use my saved places.)", True),
+        ("3 days in Goa", False),
+        ("I saved money for this trip", False),
+        ("my list of temples", False),
+    ],
+)
+def test_wants_saved_places_phrase_detection(text, expected):
+    assert wants_saved_places(text) is expected
+
+
+async def test_ai_planner_system_prompts_byte_identical_with_and_without_saved_places():
+    settings = build_test_ai_settings()
+    geo, osrm, weather = make_test_clients(
+        settings,
+        geoapify_handler=make_geoapify_mock_handler(),
+        osrm_handler=make_osrm_mock_handler(),
+        clock=lambda: date(2026, 12, 16),
+    )
+    city = await geo.geocode_city("Goa")
+    saved = [
+        {
+            "place_key": "geo:s1",
+            "place_id": "s1",
+            "name": "Gunpowder Cafe",
+            "category": "food",
+            "lat": 15.595,
+            "lon": 73.765,
+            "city": "Goa",
+        }
+    ]
+    intent = TripIntent(
+        destination="Goa",
+        num_days=2,
+        start_date=None,
+        travelers=2,
+        budget_level="mid",
+        interests=["sights"],
+        pace="normal",
+    )
+
+    async def _run_build(saved_list):
+        deps = PlanningDeps(
+            llm=FakeLlm([]),
+            geoapify=geo,
+            osrm=osrm,
+            weather=weather,
+            settings=settings,
+            report=lambda _s, _p: asyncio.sleep(0),
+            clock=lambda: date(2026, 12, 16),
+        )
+        req = PlanRequest(
+            session_id=uuid.uuid4(),
+            user_id=uuid.uuid4(),
+            prompt="2 days in Goa",
+            messages=[PlanMessageInput(role="user", kind="prompt", content="2 days in Goa")],
+            saved_places=saved_list,
+        )
+        found = await find_places_node(
+            {"request": req, "intent": intent, "city": city, "assumptions": []},
+            deps,
+        )
+        cands = found["candidates"]
+        keys = [c.key for c in cands.values() if c.category != "stays"]
+        llm = FakeLlm(
+            [
+                DraftItinerary(
+                    title="2-day trip to Goa",
+                    days=[
+                        DraftDay(
+                            day=1,
+                            title="Day 1",
+                            summary="Explore",
+                            stops=[
+                                DraftStop(candidate_key=keys[0], start_time="09:00", duration_min=90, cost_estimate_inr=200, notes="Stop"),
+                                DraftStop(candidate_key=keys[1], start_time="11:30", duration_min=90, cost_estimate_inr=200, notes="Stop"),
+                            ],
+                        ),
+                        DraftDay(
+                            day=2,
+                            title="Day 2",
+                            summary="Explore",
+                            stops=[
+                                DraftStop(candidate_key=keys[2], start_time="09:00", duration_min=90, cost_estimate_inr=200, notes="Stop"),
+                                DraftStop(candidate_key=keys[3], start_time="11:30", duration_min=90, cost_estimate_inr=200, notes="Stop"),
+                            ],
+                        ),
+                    ],
+                    assumptions=[],
+                )
+            ]
+        )
+        deps.llm = llm
+        await build_days_node(
+            {
+                "request": req,
+                "intent": intent,
+                "city": city,
+                "candidates": cands,
+                "weather": None,
+                "assumptions": list(found["assumptions"]),
+                "warnings": [],
+            },
+            deps,
+        )
+        return llm.calls[0]
+
+    without_saved = await _run_build(None)
+    with_saved = await _run_build(saved)
+    assert with_saved["system"] == without_saved["system"]
+    assert "Gunpowder Cafe" in with_saved["user"]
+    assert "Gunpowder Cafe" not in without_saved["user"]
+
+
+async def test_w14_edit_add_my_saved_places_on_ready_plan(client, make_token, fake_plan_runner):
+    headers = _auth_headers(make_token, user_id=str(uuid.uuid4()), email="edit-saved@travio.app")
+
+    # Initial 2-day Goa plan without saved places
+    gen = await client.post(
+        "/api/v1/plan/generate",
+        headers=headers,
+        json={"prompt": "2 days in Goa"},
+    )
+    assert gen.status_code == 202
+    sid = gen.json()["session_id"]
+    initial = await _wait_for_session(client, headers, sid)
+    assert initial["status"] == "READY"
+    initial_names = {s["name"] for d in initial["snapshot"]["days"] for s in d["stops"]}
+
+    # User saves a new Goa spot after initial generation
+    save_resp = await client.post(
+        "/api/v1/me/saved-places",
+        headers=headers,
+        json={
+            "place_id": "goa-edit-saved-1",
+            "name": "Cabo de Rama",
+            "category": "sights",
+            "lat": 15.089,
+            "lon": 73.921,
+            "city": "Goa",
+        },
+    )
+    assert save_resp.status_code == 201
+    assert "Cabo de Rama" not in initial_names
+
+    # Edit via W14 chat endpoint
+    edit_resp = await client.post(
+        f"/api/v1/plan/sessions/{sid}/messages",
+        headers=headers,
+        json={"content": "add my saved places"},
+    )
+    assert edit_resp.status_code == 202
+    edited = await _wait_for_session(client, headers, sid)
+    assert edited["status"] == "READY"
+    stops = [s for d in edited["snapshot"]["days"] for s in d["stops"]]
+    cabo = next((s for s in stops if s["name"] == "Cabo de Rama"), None)
+    assert cabo is not None
+    assert cabo["why"] == "You saved this place"

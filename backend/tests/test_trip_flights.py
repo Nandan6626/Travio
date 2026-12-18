@@ -144,10 +144,23 @@ async def test_flight_search_save_refresh_expiry_duplicate_and_delete(
 
     http = _install_fake_duffel(handler)
     async with http:
-        # Viewer can search (view permission), stranger gets 404
-        search_resp = await client.post(
+        # Viewer gets 403, stranger gets 404, owner/editor can search
+        viewer_search = await client.post(
             f"/api/v1/trips/{trip_id}/flights/search",
             headers=viewer_h,
+            json={
+                "origin": "BLR",
+                "destination": "GOI",
+                "departure_date": "2026-12-20",
+                "adults": 1,
+                "cabin_class": "economy",
+            },
+        )
+        assert viewer_search.status_code == 403
+
+        search_resp = await client.post(
+            f"/api/v1/trips/{trip_id}/flights/search",
+            headers=owner_h,
             json={
                 "origin": "BLR",
                 "destination": "GOI",

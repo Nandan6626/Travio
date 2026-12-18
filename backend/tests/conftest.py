@@ -7,6 +7,7 @@ import httpx
 from httpx import ASGITransport
 import jwt
 import pytest
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
@@ -29,6 +30,19 @@ test_engine = create_async_engine(
     poolclass=StaticPool,
     connect_args={"check_same_thread": False},
 )
+
+
+def enable_sqlite_foreign_keys(engine) -> None:
+    """Ensure SQLite enforces foreign keys and ON DELETE CASCADE per connection."""
+
+    @event.listens_for(engine.sync_engine, "connect")
+    def _set_sqlite_pragma(dbapi_connection, _connection_record):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
+
+enable_sqlite_foreign_keys(test_engine)
 
 TestSessionLocal = async_sessionmaker(
     test_engine,

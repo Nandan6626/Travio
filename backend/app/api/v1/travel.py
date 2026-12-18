@@ -106,9 +106,9 @@ async def search_trip_flights(
     limiter: SlidingWindowLimiter = Depends(get_flight_search_limiter),
     duffel: DuffelClient = Depends(get_duffel_client),
 ) -> FlightSearchOut:
-    """Search test-mode flight offers for a trip without creating bookings."""
+    """Search test-mode flight offers for a trip without creating bookings (EDITOR/OWNER)."""
     await _enforce_flight_rate_limit(claims, limiter)
-    await get_trip_for(db, profile.id, trip_id, need="view")
+    await get_trip_for(db, profile.id, trip_id, need="edit")
 
     try:
         offers = await duffel.search_offers(

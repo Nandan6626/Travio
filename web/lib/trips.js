@@ -1,5 +1,8 @@
 import { formatTripDates } from "@/lib/itinerary";
 import { ART_TYPES } from "@/lib/landing";
+import { canEdit, canManage, roleLabel } from "@/lib/permissions";
+
+export { canEdit, canManage };
 
 export const TRIP_TABS = [
   { key: "upcoming", label: "Upcoming" },
@@ -102,6 +105,7 @@ export function tripToSnapshot(trip) {
             .sort((a, b) => (Number(a?.position) || 0) - (Number(b?.position) || 0))
         : [];
       return {
+        id: dayItem.id || null,
         day: dayItem.day_number,
         date: dayItem.date || null,
         title: dayItem.title || `Day ${dayItem.day_number}`,
@@ -144,14 +148,7 @@ export function conflictText(days) {
 }
 
 export function formatRole(role) {
-  if (role === "OWNER") return "Owner";
-  if (role === "EDITOR") return "Can edit";
-  if (role === "VIEWER") return "Can view";
-  return role || "";
-}
-
-export function canEdit(role) {
-  return role === "OWNER" || role === "EDITOR";
+  return roleLabel(role);
 }
 
 export function tripSummaryLine(trip) {

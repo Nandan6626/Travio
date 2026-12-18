@@ -37,7 +37,12 @@ export default function TripCard({ trip }) {
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2.5 text-xs text-text-muted">
-            <span>{metaParts.join(" · ")}</span>
+            <div className="min-w-0 space-y-0.5">
+              <p className="truncate">{metaParts.join(" · ")}</p>
+              {isNotOwner && trip.owner_name && (
+                <p className="truncate">Shared by {trip.owner_name}</p>
+              )}
+            </div>
             {isNotOwner && <Badge tone="info">{formatRole(trip.my_role)}</Badge>}
           </div>
         </div>

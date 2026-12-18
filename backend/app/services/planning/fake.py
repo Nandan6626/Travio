@@ -952,6 +952,7 @@ class FakePlanner(Planner):
                 current.destination.lon,
                 max_items=20,
             )
+            picking_any_saved = wants_saved_places(instruction)
             for sp in saved_pool:
                 cat = str(sp.get("category") or "sights")
                 if cat == "stays":
@@ -959,7 +960,7 @@ class FakePlanner(Planner):
                 sp_name = str(sp.get("name") or "").strip()
                 if not sp_name or sp_name.lower() in existing_names:
                     continue
-                if needle in sp_name.lower():
+                if picking_any_saved or needle in sp_name.lower():
                     sample = _SamplePlace(
                         name=sp_name,
                         category=cat,

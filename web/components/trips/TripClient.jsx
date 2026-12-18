@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import useSWR from "swr";
 import PlaceDrawer from "@/components/explore/PlaceDrawer";
 import ErrorState from "@/components/feedback/ErrorState";
+import { useToast } from "@/components/feedback/ToastProvider";
 import { MoreHorizontal, Trash } from "@/components/icons/Icons";
 import ItineraryPanel from "@/components/itinerary/ItineraryPanel";
 import PlanMapPane from "@/components/plan/PlanMapPane";
@@ -14,11 +15,15 @@ import BudgetTab from "@/components/budget/BudgetTab";
 import DeleteTripDialog from "@/components/trips/DeleteTripDialog";
 import FlightsAndStaysTab from "@/components/travel/FlightsAndStaysTab";
 import EditablePlan from "@/components/trips/EditablePlan";
+import PeopleTab from "@/components/trips/people/PeopleTab";
+import DayCommentsDialog from "@/components/trips/social/DayCommentsDialog";
+import { useTripSocial } from "@/components/trips/social/useTripSocial";
 import StaleBanner from "@/components/trips/StaleBanner";
 import TripDetailTabs, {
   TRIP_DETAIL_TABS,
 } from "@/components/trips/TripDetailTabs";
 import TripDetailsForm from "@/components/trips/TripDetailsForm";
+import ViewOnlyBanner from "@/components/trips/ViewOnlyBanner";
 import Badge from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
 import Spinner from "@/components/ui/Spinner";
@@ -36,10 +41,18 @@ const VALID_TABS = new Set(TRIP_DETAIL_TABS.map((t) => t.id));
 export default function TripClient({ tripId }) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { showToast } = useToast();
   const rawTab = (searchParams.get("tab") || "plan").toLowerCase();
   const activeTab = VALID_TABS.has(rawTab) ? rawTab : "plan";
 
   const { data, error, isLoading, mutate } = useSWR(`/trips/${tripId}`);
+  const {
+    summary: socialSummary,
+    error: socialError,
+    mutateSocial,
+    toggleVote,
+  } = useTripSocial(tripId);
+  const [commentsDay, setCommentsDay] = useState(null);
 
   const dayStopSignature = useMemo(() => {
     const days = Array.isArray(data?.days) ? data.days : [];
@@ -133,6 +146,15 @@ export default function TripClient({ tripId }) {
     }
   }, []);
 
+  const handleStale = useCallback(async () => {
+    setStaleError(true);
+    await mutate();
+    showToast({
+      type: "error",
+      message: "Someone else changed this trip. We loaded the latest version.",
+    });
+  }, [mutate, showToast]);
+
   if (isLoading && !data) {
     return (
       <div
@@ -144,17 +166,19 @@ export default function TripClient({ tripId }) {
     );
   }
 
-  if (error?.status === 404 || (!data && error)) {
-    const isNotFound = error?.status === 404;
+  const effectiveError = socialError?.status === 404 ? socialError : error;
+
+  if (effectiveError?.status === 404 || (!data && effectiveError)) {
+    const isNotFound = effectiveError?.status === 404;
     return (
       <div className="mx-auto max-w-lg py-10">
         <div className="space-y-4">
           <ErrorState
-            title={isNotFound ? "Trip not found" : "Couldn't load trip"}
+            title={isNotFound ? "Trip not available" : "Couldn't load trip"}
             message={
               isNotFound
-                ? "We couldn't find this trip."
-                : toFriendlyMessage(error)
+                ? "You no longer have access to this trip."
+                : toFriendlyMessage(effectiveError)
             }
             onRetry={isNotFound ? undefined : () => mutate()}
           />
@@ -271,6 +295,8 @@ export default function TripClient({ tripId }) {
 
       <TripDetailTabs activeTab={activeTab} onSelectTab={selectTab} />
 
+      {!editable && <ViewOnlyBanner ownerName={data.owner_name} />}
+
       {activeTab === "travel" ? (
         <div className="min-h-0 flex-1">
           <FlightsAndStaysTab
@@ -283,6 +309,15 @@ export default function TripClient({ tripId }) {
           <BudgetTab
             trip={data}
             onTripMutated={() => mutate()}
+          />
+        </div>
+      ) : activeTab === "people" ? (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <PeopleTab
+            trip={data}
+            socialSummary={socialSummary}
+            onTripMutated={() => mutate()}
+            onSocialChanged={() => mutateSocial()}
           />
         </div>
       ) : activeTab === "details" ? (
@@ -304,7 +339,7 @@ export default function TripClient({ tripId }) {
               setHasSavedOnce(true);
               await mutate(fresh, { revalidate: false });
             }}
-            onStale={() => setStaleError(true)}
+            onStale={handleStale}
             onRequestDelete={() => setDeleteOpen(true)}
             deleteButtonRef={detailsDeleteBtnRef}
           />
@@ -330,8 +365,11 @@ export default function TripClient({ tripId }) {
                   onOpenStopDetails={handleOpenStop}
                   onSavingChange={handleSavingChange}
                   staleError={staleError}
-                  onStale={() => setStaleError(true)}
+                  onStale={handleStale}
                   onClearStale={() => setStaleError(false)}
+                  socialSummary={socialSummary}
+                  onToggleVote={toggleVote}
+                  onOpenDayComments={(d) => setCommentsDay(d)}
                 />
               ) : (
                 <ItineraryPanel
@@ -343,6 +381,10 @@ export default function TripClient({ tripId }) {
                   highlightedStopId={highlightedStopId}
                   onHighlightStop={handleHighlightStop}
                   onOpenStop={handleOpenStop}
+                  tripId={tripId}
+                  socialSummary={socialSummary}
+                  onToggleVote={toggleVote}
+                  onOpenDayComments={(d) => setCommentsDay(d)}
                 />
               )}
             </section>
@@ -382,6 +424,14 @@ export default function TripClient({ tripId }) {
       />
 
       <PlaceDrawer place={openStop} onClose={handleCloseDrawer} />
+
+      <DayCommentsDialog
+        open={Boolean(commentsDay)}
+        tripId={tripId}
+        day={commentsDay}
+        onAfterChange={() => mutateSocial()}
+        onClose={() => setCommentsDay(null)}
+      />
     </div>
   );
 }

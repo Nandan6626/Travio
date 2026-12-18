@@ -6,6 +6,7 @@ import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { MoreHorizontal, Trash } from "@/components/icons/Icons";
 import TravelConnector from "@/components/itinerary/TravelConnector";
 import EditableStop from "@/components/trips/EditableStop";
+import DayCommentsButton from "@/components/trips/social/DayCommentsButton";
 import WeatherChip from "@/components/itinerary/WeatherChip";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
@@ -37,6 +38,10 @@ export default function EditableDay({
   currency = "INR",
   city = "",
   savedLookup = null,
+  tripId = null,
+  socialSummary = null,
+  onToggleVote = null,
+  onOpenDayComments = null,
   collapsed = false,
   disabled = false,
   isSaving = false,
@@ -225,16 +230,29 @@ export default function EditableDay({
           {summaryBits.join(" · ")}
         </p>
 
-        {collapsed && (
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => onExpandDay?.()}
-          >
-            Show day
-          </Button>
-        )}
+        <div className="flex items-center gap-2">
+          {onOpenDayComments && tripId && day?.id && (
+            <DayCommentsButton
+              tripId={tripId}
+              dayId={day.id}
+              dayNumber={day.day_number}
+              count={socialSummary?.comment_counts?.[day.id] || 0}
+              latestActivityAt={socialSummary?.latest_activity_at || null}
+              onClick={() => onOpenDayComments(day)}
+            />
+          )}
+
+          {collapsed && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => onExpandDay?.()}
+            >
+              Show day
+            </Button>
+          )}
+        </div>
       </div>
 
       {!collapsed && (
@@ -281,6 +299,8 @@ export default function EditableDay({
                       currency={currency}
                       city={city}
                       savedLookup={savedLookup}
+                      voteInfo={socialSummary?.votes?.[stop.id] || null}
+                      onToggleVote={onToggleVote}
                       disabled={disabled}
                       isHighlighted={highlightedStopId === stop.id}
                       onHighlight={onHighlightStop}

@@ -57,6 +57,9 @@ export default function EditablePlan({
   staleError,
   onStale,
   onClearStale,
+  socialSummary = null,
+  onToggleVote = null,
+  onOpenDayComments = null,
 }) {
   const { showToast } = useToast();
   const [saving, setSaving] = useState(false);
@@ -307,6 +310,10 @@ export default function EditablePlan({
                   currency={trip.currency || "INR"}
                   city={destinationCity}
                   savedLookup={savedLookup}
+                  tripId={trip.id}
+                  socialSummary={socialSummary}
+                  onToggleVote={onToggleVote}
+                  onOpenDayComments={onOpenDayComments}
                   collapsed={isCollapsed}
                   disabled={saving}
                   isSaving={saving}

@@ -5,6 +5,7 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { GripVertical, Icon } from "@/components/icons/Icons";
 import HeartButton from "@/components/saved/HeartButton";
+import VoteButton from "@/components/trips/social/VoteButton";
 import Badge from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
@@ -23,6 +24,8 @@ export default function EditableStop({
   currency = "INR",
   city = "",
   savedLookup = null,
+  voteInfo = null,
+  onToggleVote = null,
   disabled = false,
   isHighlighted = false,
   onHighlight,
@@ -202,7 +205,14 @@ export default function EditableStop({
                 <span>{cat.label}</span>
               </p>
             </div>
-            <div className="-mr-2 -mt-2 shrink-0">
+            <div className="-mr-2 -mt-2 flex shrink-0 items-center gap-0.5">
+              {onToggleVote && (
+                <VoteButton
+                  itemId={stop.id}
+                  voteInfo={voteInfo}
+                  onToggle={onToggleVote}
+                />
+              )}
               <HeartButton
                 item={stop}
                 source="trip"

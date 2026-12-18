@@ -201,24 +201,28 @@ export default function FlightsAndStaysTab({ trip, onTripMutated }) {
           onRemove={handleRemoveFlight}
         />
 
-        <FlightSearchForm
-          trip={trip}
-          duffelConfigured={duffelConfigured}
-          searching={searching}
-          onSearch={handleSearch}
-        />
+        {editable && (
+          <>
+            <FlightSearchForm
+              trip={trip}
+              duffelConfigured={duffelConfigured}
+              searching={searching}
+              onSearch={handleSearch}
+            />
 
-        <FlightResults
-          offers={offers}
-          hasSearched={hasSearched}
-          searching={searching}
-          searchError={searchError}
-          canEdit={editable}
-          savedOfferIds={savedOfferIds}
-          savingOfferId={savingOfferId}
-          nowMs={nowMs}
-          onSaveOffer={handleSaveOffer}
-        />
+            <FlightResults
+              offers={offers}
+              hasSearched={hasSearched}
+              searching={searching}
+              searchError={searchError}
+              canEdit={editable}
+              savedOfferIds={savedOfferIds}
+              savingOfferId={savingOfferId}
+              nowMs={nowMs}
+              onSaveOffer={handleSaveOffer}
+            />
+          </>
+        )}
 
         <StaysSection
           stays={data?.stays || []}

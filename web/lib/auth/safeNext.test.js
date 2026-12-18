@@ -12,6 +12,12 @@ describe("safeNext()", () => {
     );
   });
 
+  it("allows relative invite link path", () => {
+    expect(safeNext("/invite/AbCdEf1234567890_xyz")).toBe(
+      "/invite/AbCdEf1234567890_xyz"
+    );
+  });
+
   it("allows relative path even when a query parameter contains //", () => {
     expect(safeNext("/plan?next=//evil.com")).toBe("/plan?next=//evil.com");
   });

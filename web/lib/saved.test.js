@@ -38,17 +38,20 @@ const SHARED_FIXTURES = [
     },
     expected: "pt:12.27246,76.67300:sri chamundeshwari temple hill",
   },
+  {
+    input: {
+      place_id: null,
+      name: "Origin Cove",
+      lat: -0.000001,
+      lon: -0.000002,
+    },
+    expected: "pt:0.00000,0.00000:origin cove",
+  },
 ];
 
 describe("savedKey", () => {
   test.each(SHARED_FIXTURES)("matches shared backend fixture -> $expected", ({ input, expected }) => {
     expect(savedKey(input)).toBe(expected);
-  });
-
-  test("normalizes -0.00000 to 0.00000", () => {
-    expect(savedKey({ name: "Origin Cove", lat: -0.000001, lon: -0.000002 })).toBe(
-      "pt:0.00000,0.00000:origin cove"
-    );
   });
 
   test("normalizeExplorePlaceForKey maps Geoapify explore id cleanly", () => {
@@ -135,9 +138,15 @@ describe("filterSaved, groupByCity, collectionLabel, markers & prompts", () => {
     expect(markers[0].label).toBe("1");
   });
 
-  test("promptMentionsSaved detects trigger phrases", () => {
-    expect(promptMentionsSaved("2 days in Goa, include my saved places")).toBe(true);
-    expect(promptMentionsSaved("Use my favourites in Mysuru")).toBe(true);
-    expect(promptMentionsSaved("3 days in Coorg")).toBe(false);
+  test.each([
+    ["2 days in Goa, include my saved places", true],
+    ["Use my favourites in Mysuru", true],
+    ["places I saved", true],
+    ["(Use my saved places.)", true],
+    ["3 days in Coorg", false],
+    ["I saved money for this trip", false],
+    ["my list of temples", false],
+  ])("promptMentionsSaved(%j) -> %s", (text, expected) => {
+    expect(promptMentionsSaved(text)).toBe(expected);
   });
 });

@@ -3,6 +3,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 import uuid
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -16,6 +17,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    false,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -83,6 +85,21 @@ class Trip(TimestampMixin, Base):
         Uuid,
         ForeignKey("planning_sessions.id", ondelete="SET NULL"),
         nullable=True,
+    )
+    share_token: Mapped[str | None] = mapped_column(
+        String(64),
+        unique=True,
+        nullable=True,
+    )
+    share_enabled_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    share_show_budget: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=false(),
     )
 
     members: Mapped[list["TripMember"]] = relationship(

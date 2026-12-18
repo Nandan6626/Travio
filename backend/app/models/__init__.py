@@ -5,6 +5,8 @@ from app.models.saved_place import SavedPlace
 from app.models.travel import TripFlight, TripStay
 from app.models.travel_profile import TravelProfile
 from app.models.trip import Trip, TripDay, TripItem, TripMember
+from app.models.trip_invite import TripInvite
+from app.models.trip_social import StopVote, TripComment
 
 __all__ = [
     "PlanningMessage",
@@ -12,11 +14,14 @@ __all__ = [
     "PlanningVersion",
     "Profile",
     "SavedPlace",
+    "StopVote",
     "TravelProfile",
     "Trip",
+    "TripComment",
     "TripDay",
     "TripExpense",
     "TripFlight",
+    "TripInvite",
     "TripItem",
     "TripMember",
     "TripStay",

@@ -1,10 +1,12 @@
 from datetime import date
 import uuid
-from fastapi import HTTPException, status
+from fastapi import status
 from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.errors import AppError
+from app.models.profile import Profile
 from app.models.trip import Trip, TripDay, TripItem, TripMember
 
 ROLE_RANK: dict[str, int] = {
@@ -18,6 +20,18 @@ NEED: dict[str, int] = {
     "edit": 2,
     "owner": 3,
 }
+
+
+def format_owner_name(raw_name: str | None) -> str:
+    cleaned = raw_name.strip() if isinstance(raw_name, str) else ""
+    return cleaned or "Travio traveller"
+
+
+def _required_rank(min_role_or_need: str) -> int:
+    upper = min_role_or_need.upper()
+    if upper in ROLE_RANK:
+        return ROLE_RANK[upper]
+    return NEED.get(min_role_or_need.lower(), 1)
 
 
 def _sql_end_date(db: AsyncSession):
@@ -35,17 +49,30 @@ def _escape_like(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-async def get_trip_for(
+async def get_membership(
     db: AsyncSession,
-    user_id: uuid.UUID,
     trip_id: uuid.UUID,
-    need: str = "view",
+    user_id: uuid.UUID,
+) -> TripMember | None:
+    """Return the TripMember row for user_id on trip_id, or None if not a member."""
+    stmt = select(TripMember).where(
+        TripMember.trip_id == trip_id,
+        TripMember.user_id == user_id,
+    )
+    return (await db.execute(stmt)).scalar_one_or_none()
+
+
+async def require_trip_role(
+    db: AsyncSession,
+    trip_id: uuid.UUID,
+    user_id: uuid.UUID,
+    min_role: str = "VIEWER",
     *,
     load_details: bool = False,
-) -> tuple[Trip, str]:
-    """Load a trip if user_id is a member with at least `need` permission."""
+) -> tuple[Trip, TripMember]:
+    """Centralized trip membership and minimum-role guard (404 stranger, 403 insufficient rank)."""
     stmt = (
-        select(Trip, TripMember.role)
+        select(Trip, TripMember)
         .join(TripMember, TripMember.trip_id == Trip.id)
         .where(Trip.id == trip_id, TripMember.user_id == user_id)
     )
@@ -57,20 +84,76 @@ async def get_trip_for(
 
     row = (await db.execute(stmt)).first()
     if row is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Trip not found",
+        raise AppError(
+            status.HTTP_404_NOT_FOUND,
+            "not_found",
+            "Trip not found.",
         )
 
-    trip, role = row[0], row[1]
-    required_rank = NEED.get(need, 1)
-    if ROLE_RANK.get(role, 0) < required_rank:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You don't have permission to change this trip.",
+    trip, member = row[0], row[1]
+    required_rank = _required_rank(min_role)
+    if ROLE_RANK.get(member.role, 0) < required_rank:
+        raise AppError(
+            status.HTTP_403_FORBIDDEN,
+            "forbidden",
+            "You don't have permission to change this trip.",
         )
 
-    return trip, role
+    return trip, member
+
+
+async def get_trip_for(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    trip_id: uuid.UUID,
+    need: str = "view",
+    *,
+    load_details: bool = False,
+) -> tuple[Trip, str]:
+    """Load a trip if user_id is a member with at least `need` permission."""
+    trip, member = await require_trip_role(
+        db,
+        trip_id,
+        user_id,
+        need,
+        load_details=load_details,
+    )
+    return trip, member.role
+
+
+async def resolve_owner_name(db: AsyncSession, owner_id: uuid.UUID) -> str:
+    """Return the owner's public display name without exposing their email."""
+    name = (
+        await db.execute(select(Profile.display_name).where(Profile.id == owner_id))
+    ).scalar_one_or_none()
+    return format_owner_name(name)
+
+
+def require_comment_edit_allowed(
+    author_id: uuid.UUID,
+    caller_id: uuid.UUID,
+) -> None:
+    """Enforce author-only edit rule (even trip OWNER cannot edit another member's comment)."""
+    if author_id != caller_id:
+        raise AppError(
+            status.HTTP_403_FORBIDDEN,
+            "forbidden",
+            "Only the author can edit this comment.",
+        )
+
+
+def require_comment_delete_allowed(
+    member_role: str,
+    author_id: uuid.UUID,
+    caller_id: uuid.UUID,
+) -> None:
+    """Allow comment deletion only for the author or the trip OWNER."""
+    if author_id != caller_id and ROLE_RANK.get(member_role, 0) < ROLE_RANK["OWNER"]:
+        raise AppError(
+            status.HTTP_403_FORBIDDEN,
+            "forbidden",
+            "Only the author or the trip owner can delete this comment.",
+        )
 
 
 async def list_trips_for(
@@ -162,9 +245,12 @@ async def list_trips_for(
             )
         )
 
+    owner_name_col = Profile.display_name.label("owner_display_name")
+
     stmt = (
-        select(Trip, TripMember.role, day_col, stop_col, member_col)
+        select(Trip, TripMember.role, day_col, stop_col, member_col, owner_name_col)
         .join(TripMember, TripMember.trip_id == Trip.id)
+        .outerjoin(Profile, Profile.id == Trip.owner_id)
         .outerjoin(day_counts_sq, day_counts_sq.c.trip_id == Trip.id)
         .outerjoin(stop_counts_sq, stop_counts_sq.c.trip_id == Trip.id)
         .outerjoin(member_counts_sq, member_counts_sq.c.trip_id == Trip.id)
@@ -176,5 +262,8 @@ async def list_trips_for(
 
     rows = (await db.execute(stmt)).all()
     has_more = len(rows) > limit
-    trimmed = [(r[0], r[1], int(r[2]), int(r[3]), int(r[4])) for r in rows[:limit]]
+    trimmed = [
+        (r[0], r[1], int(r[2]), int(r[3]), int(r[4]), format_owner_name(r[5]))
+        for r in rows[:limit]
+    ]
     return trimmed, has_more, counts

@@ -3,6 +3,7 @@
 import StopCard from "@/components/itinerary/StopCard";
 import TravelConnector from "@/components/itinerary/TravelConnector";
 import WeatherChip from "@/components/itinerary/WeatherChip";
+import DayCommentsButton from "@/components/trips/social/DayCommentsButton";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import {
@@ -33,6 +34,11 @@ export default function DayCard({
   currency = "INR",
   city = "",
   savedLookup = null,
+  tripId = null,
+  socialSummary = null,
+  onToggleVote = null,
+  onOpenDayComments = null,
+  variant = "default",
   collapsed = false,
   onExpandDay,
   highlightedStopId,
@@ -107,17 +113,36 @@ export default function DayCard({
           {summaryBits.join(" · ")}
         </p>
 
-        {collapsed && (
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            data-print="hide"
-            onClick={() => onExpandDay?.()}
-          >
-            Show day
-          </Button>
-        )}
+        <div className="flex items-center gap-2">
+          {variant !== "public" && onOpenDayComments && tripId && day?.id && (
+            <DayCommentsButton
+              tripId={tripId}
+              dayId={day.id}
+              dayNumber={day.day}
+              count={socialSummary?.comment_counts?.[day.id] || 0}
+              latestActivityAt={socialSummary?.latest_activity_at || null}
+              onClick={() =>
+                onOpenDayComments({
+                  id: day.id,
+                  day_number: day.day,
+                  title: day.title,
+                })
+              }
+            />
+          )}
+
+          {collapsed && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              data-print="hide"
+              onClick={() => onExpandDay?.()}
+            >
+              Show day
+            </Button>
+          )}
+        </div>
       </div>
 
       {!collapsed && stops.length > 0 && (
@@ -136,6 +161,9 @@ export default function DayCard({
                 currency={currency}
                 city={city}
                 savedLookup={savedLookup}
+                voteInfo={socialSummary?.votes?.[stop.id] || null}
+                onToggleVote={onToggleVote}
+                variant={variant}
                 isHighlighted={highlightedStopId === stop.id}
                 changeType={stopChanges ? stopChanges.get(stop.id) || null : null}
                 onHighlight={onHighlightStop}

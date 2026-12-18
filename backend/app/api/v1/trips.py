@@ -20,7 +20,7 @@ from app.schemas.trip import (
 )
 from app.schemas.trip_edit import DayCreateIn, DayOrderIn, DayUpdateIn, ItemCreateIn, ItemUpdateIn
 from app.services.osrm import OsrmClient
-from app.services.trips.access import get_trip_for, list_trips_for
+from app.services.trips.access import get_trip_for, list_trips_for, resolve_owner_name
 from app.services.trips.editing import (
     add_day,
     add_item,
@@ -54,12 +54,18 @@ def _trip_status_and_days(trip: Trip, today: date) -> tuple[date | None, str, in
     return end_date, "upcoming", (trip.start_date - today).days
 
 
-def _to_detail_out(trip: Trip, role: str, today: date) -> TripDetailOut:
+async def _to_detail_out(
+    db: AsyncSession,
+    trip: Trip,
+    role: str,
+    today: date,
+) -> TripDetailOut:
     days_sorted = sorted(trip.days, key=lambda d: d.day_number)
     day_count = len(days_sorted)
     stop_count = sum(len(d.items) for d in days_sorted)
     end_date, trip_status, days_until = _trip_status_and_days(trip, today)
     member_count = len(trip.members) if trip.members else 1
+    owner_name = await resolve_owner_name(db, trip.owner_id)
     return TripDetailOut(
         id=trip.id,
         title=trip.title,
@@ -69,6 +75,7 @@ def _to_detail_out(trip: Trip, role: str, today: date) -> TripDetailOut:
         num_days=trip.num_days,
         travelers=trip.travelers,
         my_role=role,
+        owner_name=owner_name,
         day_count=day_count,
         stop_count=stop_count,
         member_count=member_count,
@@ -121,7 +128,7 @@ async def list_trips(
         today=today,
     )
     items: list[TripSummaryOut] = []
-    for trip, role, day_count, stop_count, member_count in rows:
+    for trip, role, day_count, stop_count, member_count, owner_name in rows:
         end_date, trip_status, days_until = _trip_status_and_days(trip, today)
         items.append(
             TripSummaryOut(
@@ -133,6 +140,7 @@ async def list_trips(
                 num_days=trip.num_days,
                 travelers=trip.travelers,
                 my_role=role,
+                owner_name=owner_name,
                 day_count=day_count,
                 stop_count=stop_count,
                 member_count=member_count,
@@ -163,7 +171,7 @@ async def create_new_trip(
     loaded_trip, role = await get_trip_for(
         db, profile.id, trip.id, need="view", load_details=True
     )
-    return _to_detail_out(loaded_trip, role, today)
+    return await _to_detail_out(db, loaded_trip, role, today)
 
 
 @router.get("/{trip_id}", response_model=TripDetailOut)
@@ -179,7 +187,7 @@ async def get_trip_detail(
     trip, role = await get_trip_for(
         db, profile.id, trip_id, need="view", load_details=True
     )
-    return _to_detail_out(trip, role, today)
+    return await _to_detail_out(db, trip, role, today)
 
 
 @router.patch("/{trip_id}", response_model=TripDetailOut)
@@ -196,7 +204,7 @@ async def patch_trip(
     loaded_trip, role = await get_trip_for(
         db, profile.id, trip.id, need="view", load_details=True
     )
-    return _to_detail_out(loaded_trip, role, today)
+    return await _to_detail_out(db, loaded_trip, role, today)
 
 
 @router.delete("/{trip_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -223,7 +231,7 @@ async def create_trip_day(
     trip, _ = await get_trip_for(db, profile.id, trip_id, need="edit")
     await add_day(db, trip, body)
     loaded, role = await get_trip_for(db, profile.id, trip.id, need="view", load_details=True)
-    return _to_detail_out(loaded, role, today)
+    return await _to_detail_out(db, loaded, role, today)
 
 
 @router.patch("/{trip_id}/days/{day_id}", response_model=TripDetailOut)
@@ -239,7 +247,7 @@ async def patch_trip_day(
     trip, _ = await get_trip_for(db, profile.id, trip_id, need="edit")
     await update_day(db, trip, day_id, body)
     loaded, role = await get_trip_for(db, profile.id, trip.id, need="view", load_details=True)
-    return _to_detail_out(loaded, role, today)
+    return await _to_detail_out(db, loaded, role, today)
 
 
 @router.delete("/{trip_id}/days/{day_id}", response_model=TripDetailOut)
@@ -255,7 +263,7 @@ async def remove_trip_day(
     trip, _ = await get_trip_for(db, profile.id, trip_id, need="edit")
     await delete_day(db, trip, day_id, base_updated_at)
     loaded, role = await get_trip_for(db, profile.id, trip.id, need="view", load_details=True)
-    return _to_detail_out(loaded, role, today)
+    return await _to_detail_out(db, loaded, role, today)
 
 
 @router.post("/{trip_id}/days/{day_id}/items", response_model=TripDetailOut)
@@ -272,7 +280,7 @@ async def create_trip_item(
     trip, _ = await get_trip_for(db, profile.id, trip_id, need="edit")
     await add_item(db, trip, day_id, body, osrm)
     loaded, role = await get_trip_for(db, profile.id, trip.id, need="view", load_details=True)
-    return _to_detail_out(loaded, role, today)
+    return await _to_detail_out(db, loaded, role, today)
 
 
 @router.patch("/{trip_id}/items/{item_id}", response_model=TripDetailOut)
@@ -288,7 +296,7 @@ async def patch_trip_item(
     trip, _ = await get_trip_for(db, profile.id, trip_id, need="edit")
     await update_item(db, trip, item_id, body)
     loaded, role = await get_trip_for(db, profile.id, trip.id, need="view", load_details=True)
-    return _to_detail_out(loaded, role, today)
+    return await _to_detail_out(db, loaded, role, today)
 
 
 @router.delete("/{trip_id}/items/{item_id}", response_model=TripDetailOut)
@@ -305,7 +313,7 @@ async def remove_trip_item(
     trip, _ = await get_trip_for(db, profile.id, trip_id, need="edit")
     await delete_item(db, trip, item_id, base_updated_at, osrm)
     loaded, role = await get_trip_for(db, profile.id, trip.id, need="view", load_details=True)
-    return _to_detail_out(loaded, role, today)
+    return await _to_detail_out(db, loaded, role, today)
 
 
 @router.put("/{trip_id}/days/{day_id}/order", response_model=TripDetailOut)
@@ -322,4 +330,4 @@ async def reorder_trip_day(
     trip, _ = await get_trip_for(db, profile.id, trip_id, need="edit")
     await set_day_order(db, trip, day_id, body, osrm)
     loaded, role = await get_trip_for(db, profile.id, trip.id, need="view", load_details=True)
-    return _to_detail_out(loaded, role, today)
+    return await _to_detail_out(db, loaded, role, today)

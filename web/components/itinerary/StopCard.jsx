@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Icon, Sparkle } from "@/components/icons/Icons";
 import HeartButton from "@/components/saved/HeartButton";
+import VoteButton from "@/components/trips/social/VoteButton";
 import Badge from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
@@ -27,11 +28,15 @@ export default function StopCard({
   currency = "INR",
   city = "",
   savedLookup = null,
+  voteInfo = null,
+  onToggleVote = null,
   isHighlighted = false,
   changeType = null,
+  variant = "default",
   onHighlight,
   onOpenStop,
 }) {
+  const isPublic = variant === "public";
   const cardRef = useRef(null);
   const detailsButtonRef = useRef(null);
   const [expanded, setExpanded] = useState(false);
@@ -142,17 +147,26 @@ export default function StopCard({
             <h4 className="font-heading text-base font-bold leading-snug text-text">
               {stop.name}
             </h4>
-            <div data-print="hide" className="-mr-2 -mt-2 shrink-0">
-              <HeartButton
-                item={stop}
-                source="plan"
-                city={city}
-                savedLookup={savedLookup}
-              />
-            </div>
+            {!isPublic && (
+              <div data-print="hide" className="-mr-2 -mt-2 flex shrink-0 items-center gap-0.5">
+                {onToggleVote && (
+                  <VoteButton
+                    itemId={stop.id}
+                    voteInfo={voteInfo}
+                    onToggle={onToggleVote}
+                  />
+                )}
+                <HeartButton
+                  item={stop}
+                  source="plan"
+                  city={city}
+                  savedLookup={savedLookup}
+                />
+              </div>
+            )}
           </div>
 
-          {whyText && (
+          {!isPublic && whyText && (
             <p className="inline-flex items-start gap-1.5 text-xs font-medium text-primary">
               <Sparkle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <span>Why: {whyText}</span>
@@ -164,7 +178,7 @@ export default function StopCard({
             <span>{cat.label}</span>
           </p>
 
-          {notesText && (
+          {!isPublic && notesText && (
             <div className="pt-0.5 text-sm leading-relaxed text-text-muted">
               <p className={!expanded && isLongNote ? "line-clamp-3" : undefined}>
                 {notesText}

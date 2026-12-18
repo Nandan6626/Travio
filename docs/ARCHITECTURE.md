@@ -149,3 +149,30 @@ POST /messages (READY) → edit message → PlanRunner (mode="edit") → new Pla
 
 - **Deterministic Keying (`compute_place_key` / `savedKey`)**: Deduplicates spots across Explore, Plan stops, and Trip stops without schema drift (`geo:<place_id[:76]>` when linked, `pt:<lat5>,<lon5>:<norm_name[:30]>` otherwise), enforcing `(user_id, place_key)` uniqueness, `500` max saved spots (`MAX_SAVED_PLACES_PER_USER`), and PostgreSQL RLS in migration `0008`.
 - **Planning & Trip Reuse**: `POST /api/v1/plan/generate` (`use_saved_places=true`) or matching prompt phrases trigger `PlanRunner` to load user-owned rows filtered by city match or `<= 30 km` proximity (`filter_saved_places_for_city`, capped at 20). `AiPlanner.find_places_node` registers them as `Candidate(..., saved=True)` before Geoapify searches and passes them only in the user prompt (`Places the traveller saved (prefer these when they fit):`) while preserving prompt-injection boundaries. Adding a saved place to a trip reuses `POST /api/v1/trips/{id}/days/{day_id}/items` with optimistic `base_updated_at` stale checks.
+
+## Invites, Members & Role Matrix (`trip_invites`, migration `0009`)
+
+- **How Invite Tokens Work**:
+  - `POST /api/v1/trips/{trip_id}/invites` (`OWNER` only) generates `secrets.token_urlsafe(32)`, stores only `sha256(token).hexdigest()` (`token_hash`) in `trip_invites` (PostgreSQL RLS enabled in migration `0009`), and returns the raw token once in `InviteCreatedOut`.
+  - `/invite/[token]` (protected by `web/proxy.js`, `noindex`, `referrer: "no-referrer"`) sends the token to `POST /api/v1/invites/preview` and `POST /api/v1/invites/accept` inside JSON request bodies rather than URLs. Both endpoints enforce format regex validation (mapping malformed tokens to `404 invite_not_found` before touching the DB) and per-user sliding-window rate limiting (`invite_rate_limit_per_minute = 20` → `429 rate_limited`).
+  - Acceptance claims an invite seat atomically in one transaction (`UPDATE trip_invites SET use_count = use_count + 1, last_used_at = :now WHERE id = :id AND revoked_at IS NULL AND expires_at > :now AND use_count < max_uses`) and checks `rowcount == 1` before inserting into `trip_members`. Existing members joining through a link receive `200 already_member=true` without consuming a use or changing their role.
+- **Role Table (`require_trip_role` in `app/services/trips/access.py`)**:
+
+| Endpoint / Action | Minimum Role | Stranger Response | Lower Role Response |
+| --- | --- | --- | --- |
+| Read trip, travel, budget, expenses, members, comments, social summary; post comments; vote on stops | `VIEWER` | `404` | — |
+| Edit trip details, days, items, order, search/save/refresh/delete flights, stays, budget limit, expenses; apply plan to existing trip | `EDITOR` | `404` | `403 forbidden` |
+| Edit comment (`PATCH /comments/{id}`) | Author only (`require_comment_edit_allowed`) | `404` | `403 forbidden` |
+| Delete comment (`DELETE /comments/{id}`) | Author or trip `OWNER` (`require_comment_delete_allowed`) | `404` | `403 forbidden` |
+| Leave trip (`DELETE /members/{self}` for non-owners) | `VIEWER` (self only; `OWNER` → `409 owner_cannot_leave`) | `404` | `403 forbidden` (if targeting another user) |
+| Create/list/revoke invites; change member role; remove another member; delete trip | `OWNER` | `404` | `403 forbidden` |
+
+## Trip Comments & Stop Votes (`trip_comments`, `stop_votes`, migration `0010`)
+
+- **Isolation & Stale-Version Safety**: `trip_comments` (`day_id = NULL` for Trip chat) and `stop_votes` (`PK (item_id, user_id)`) enable PostgreSQL RLS in migration `0010` and never touch `trips.updated_at`. Deleting a day cascades to its comments; deleting a stop or replacing days cascades to its votes; moving a stop across days keeps its votes.
+- **Polling Architecture**: The frontend polls `GET /api/v1/trips/{id}/social` and active `GET /comments` threads via SWR every `10,000 ms` (paused automatically when the browser tab is hidden and unmounted when leaving the trip page). No AI prompts ever include comments; future real-time sync can upgrade to Supabase Realtime subscriptions.
+
+## Public Share Links (`trips.share_token`, migration `0011`)
+
+- **Share Tokens vs. Invite Hashes**: Invite tokens (`trip_invites`) grant `EDITOR` or `VIEWER` access to private trip data, so only SHA-256 hashes are stored and the raw token is shown once. Public share tokens (`trips.share_token`, 32 URL-safe chars from `secrets.token_urlsafe(24)`) grant unauthenticated read-only itinerary viewing, so the raw token is stored on `trips` allowing any trip member to view and copy the active link until the owner disables sharing (`share_token = NULL`, `share_enabled_at = NULL`) or rotates it via `POST /sharing/reset` (both via Core `UPDATE` preserving `trips.updated_at`).
+- **Allow-List Projection (`build_public_trip`)**: `GET /api/v1/share/{token}` checks token syntax (`^[A-Za-z0-9_-]{20,64}$`) before hitting the DB, rate-limits by `request.client.host` (`SHARE_RATE_LIMIT_PER_MINUTE = 60`), sets `Cache-Control: no-store`, `X-Robots-Tag: noindex`, and `Referrer-Policy: strict-origin-when-cross-origin`, and projects strictly `title`, destination name/coords, dates, `num_days`, `travelers`, `currency`, optional planned `budget` totals (`share_show_budget`), and per-day `weather`, `route`, and stop schedule fields—stripping all IDs, member names, emails, private stop `notes`, `why`, flights, stays, expenses, comments, votes, and invites. `/share/[token]` sits outside `(app)/` and `web/proxy.js` and is disallowed in `web/app/robots.js`.

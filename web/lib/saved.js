@@ -16,7 +16,6 @@ const SAVED_PHRASES = [
   "my favourites",
   "my favorites",
   "places i saved",
-  "my list",
 ];
 
 /**

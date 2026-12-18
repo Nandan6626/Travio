@@ -4,7 +4,7 @@ import { formatAmount } from "@/lib/budget";
 
 export default function UnconvertedNotice({ unconverted = [] }) {
   if (!Array.isArray(unconverted) || unconverted.length === 0) return null;
-
+// some of the updates
   return (
     <Card className="space-y-3 border-accent/45 bg-accent/10 p-4">
       <div className="flex flex-wrap items-center gap-2">

@@ -39,6 +39,10 @@ _fx_stale_cache = TTLCache(maxsize=50, ttl=7 * 86400)
 _places_limiter = SlidingWindowLimiter(limit_per_minute=30)
 _plan_generate_limiter = SlidingWindowLimiter(limit_per_minute=5)
 _flight_search_limiter = SlidingWindowLimiter(limit_per_minute=15)
+_invite_limiter = SlidingWindowLimiter(limit_per_minute=20)
+_comment_limiter = SlidingWindowLimiter(limit_per_minute=10)
+_vote_limiter = SlidingWindowLimiter(limit_per_minute=60)
+_share_limiter = SlidingWindowLimiter(limit_per_minute=60)
 
 
 def _mask_email(email: str | None) -> str:
@@ -247,6 +251,26 @@ def get_plan_runner(request: Request) -> PlanRunner:
 def get_flight_search_limiter() -> SlidingWindowLimiter:
     """Return the shared per-user rate limiter for flight searches."""
     return _flight_search_limiter
+
+
+def get_invite_limiter() -> SlidingWindowLimiter:
+    """Return the shared per-user rate limiter for invite preview and accept."""
+    return _invite_limiter
+
+
+def get_comment_limiter() -> SlidingWindowLimiter:
+    """Return the shared per-user rate limiter for posting comments."""
+    return _comment_limiter
+
+
+def get_vote_limiter() -> SlidingWindowLimiter:
+    """Return the shared per-user rate limiter for stop votes."""
+    return _vote_limiter
+
+
+def get_share_limiter() -> SlidingWindowLimiter:
+    """Return the shared per-IP rate limiter for public share lookups."""
+    return _share_limiter
 
 
 def get_duffel_client(request: Request) -> DuffelClient:
